@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Code2,
   Coins,
+  Download,
   ExternalLink,
   FileCheck2,
   KeyRound,
@@ -22,6 +23,7 @@ import {
 } from "lucide-react";
 import { ZEROLINE_CONFIG, bscAddrUrl, bscTxUrl, shortHex } from "@/lib/zeroline";
 import NoirWalletPanel from "@/components/NoirWalletPanel";
+import BrowserGroth16Prover from "@/components/BrowserGroth16Prover";
 
 interface StatePayload {
   ok: boolean;
@@ -160,6 +162,32 @@ export default function ZeroLineDashboard() {
   // Mode 2 Non-Selling RHEA ZEC Lending Calculator
   const [zecCollateral, setZecCollateral] = useState<string>("25");
 
+  // Tab 3 Live On-Chain Attack & Ragequit Lab
+  const [attackBusy, setAttackBusy] = useState<string>("");
+  const [mevAttackRes, setMevAttackRes] = useState<{
+    ok: boolean;
+    proveMs?: number;
+    honestRecipient?: string;
+    mevAttacker?: string;
+    honestProofAcceptedOnChain?: boolean;
+    hijackedProofAcceptedOnChain?: boolean;
+    verdict?: string;
+    error?: string;
+  } | null>(null);
+  const [ragequitRes, setRagequitRes] = useState<{
+    ok: boolean;
+    nullifierBurnedOnChain?: boolean;
+    principalRecoveredTbnb?: string;
+    depositTx?: string;
+    depositUrl?: string;
+    ragequitTx?: string;
+    ragequitUrl?: string;
+    ragequitGasUsed?: string;
+    verdict?: string;
+    error?: string;
+  } | null>(null);
+  const [receiptExported, setReceiptExported] = useState<boolean>(false);
+
   const fetchState = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
     try {
@@ -232,6 +260,75 @@ export default function ZeroLineDashboard() {
     }
   };
 
+  const handleRunMevAttack = async () => {
+    setAttackBusy("mev");
+    setMevAttackRes(null);
+    try {
+      const r = await fetch("/api/live-attack-proof", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "mev-hijack" }),
+      });
+      setMevAttackRes(await r.json());
+    } catch (err) {
+      setMevAttackRes({ ok: false, error: err instanceof Error ? err.message : "Attack test failed" });
+    } finally {
+      setAttackBusy("");
+    }
+  };
+
+  const handleRunLiveRagequit = async () => {
+    setAttackBusy("ragequit");
+    setRagequitRes(null);
+    try {
+      const r = await fetch("/api/live-attack-proof", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "ragequit" }),
+      });
+      const d = await r.json();
+      setRagequitRes(d);
+      if (d.ok) await fetchState(true);
+    } catch (err) {
+      setRagequitRes({ ok: false, error: err instanceof Error ? err.message : "Ragequit failed" });
+    } finally {
+      setAttackBusy("");
+    }
+  };
+
+  const handleExportComplianceReceipt = () => {
+    const receipt = {
+      schema: "zeroline.compliance-receipt.v2",
+      generatedAt: new Date().toISOString(),
+      network: "BNB Smart Chain Testnet (Chain ID 97)",
+      zeroLineVault: ZEROLINE_CONFIG.contracts.zeroLineVault,
+      groth16Verifier: ZEROLINE_CONFIG.contracts.groth16Verifier,
+      zcashFundingEvidence: {
+        p2shAddress: zkRes?.zcashP2shAddress || ZEROLINE_CONFIG.verifiedE2E.zcashP2shAddress,
+        redeemScriptAsm: zkRes?.zcashRedeemScriptAsm || ZEROLINE_CONFIG.verifiedE2E.zcashRedeemScriptAsm,
+        hashlockSha256: ZEROLINE_CONFIG.verifiedE2E.hashlock,
+        fundingSource: "shielded (Orchard/Sapling u1... via NoirWallet)",
+        ufvkVerificationNote: "Holder shares Zcash Unified Full Viewing Key (UFVK) selectively with auditor",
+      },
+      bscSettlementEvidence: {
+        stateRoot: state?.stateRoot,
+        aspProofOfInnocenceRoot: state?.aspRoot,
+        atomicSettleTx: ZEROLINE_CONFIG.verifiedE2E.txs.settleAtomicToPool,
+        aspPublishTx: ZEROLINE_CONFIG.verifiedE2E.txs.publishAspRoot,
+        groth16WithdrawTx: ZEROLINE_CONFIG.verifiedE2E.txs.withdrawShielded,
+      },
+    };
+    const blob = new Blob([JSON.stringify(receipt, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "zeroline-selective-compliance-receipt.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    setReceiptExported(true);
+    setTimeout(() => setReceiptExported(false), 3000);
+  };
+
   const zecUsd = state?.zcash?.zecPriceUsd || 42.5;
   const bnbUsd = state?.chainlinkBnbUsd || 420;
   const collateralUsd = Math.max(0, Number(zecCollateral) || 0) * zecUsd;
@@ -251,7 +348,7 @@ export default function ZeroLineDashboard() {
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-bold tracking-tight text-white">ZeroLine</h1>
                 <span className="rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                  v2.0 ZK-HTLC
+                  v2.1 ZK-HTLC
                 </span>
                 <span className="rounded-full border border-emerald-400/35 bg-emerald-400/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
                   ZEC → BSC Testnet · 97
@@ -397,6 +494,9 @@ export default function ZeroLineDashboard() {
                 verified on BSC&apos;s native <code className="text-cyan-300">ecPairing (0x08)</code> precompile!
               </p>
             </div>
+
+            {/* True Client-Side In-Browser BN254 Groth16 WASM Prover */}
+            <BrowserGroth16Prover />
 
             {/* Interactive 1-Click Live BSC Testnet Groth16 Settlement Engine */}
             <div className="grid gap-6 lg:grid-cols-12">
@@ -745,6 +845,85 @@ export default function ZeroLineDashboard() {
                   </p>
                 </div>
               </div>
+
+              {/* Live On-Chain Adversarial Lab Buttons */}
+              <div className="mt-5 space-y-3 border-t border-slate-800 pt-4">
+                <div className="text-xs font-bold text-white">
+                  Live On-Chain Adversarial Lab (Calls Deployed BSC Testnet Contracts Live!)
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={handleRunMevAttack}
+                    disabled={attackBusy !== ""}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3.5 py-2.5 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-50"
+                  >
+                    <ShieldAlert className="h-4 w-4" />
+                    {attackBusy === "mev" ? "Testing ecPairing…" : "1. Fire MEV Mempool Hijack"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRunLiveRagequit}
+                    disabled={attackBusy !== ""}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
+                  >
+                    <Play className="h-4 w-4" />
+                    {attackBusy === "ragequit" ? "Running Live TX…" : "2. Execute Live ragequitDirect()"}
+                  </button>
+                </div>
+
+                {mevAttackRes && (
+                  <div className="rounded-xl border border-rose-500/35 bg-[#07090e] p-3.5 font-mono text-[11px] space-y-1.5">
+                    {mevAttackRes.ok ? (
+                      <>
+                        <div className="font-sans font-bold text-emerald-300">{mevAttackRes.verdict}</div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Honest Recipient ({shortHex(mevAttackRes.honestRecipient || "", 6, 4)}):</span>
+                          <span className="font-bold text-emerald-400">
+                            verifyProof() = {String(mevAttackRes.honestProofAcceptedOnChain)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">MEV Attacker ({shortHex(mevAttackRes.mevAttacker || "", 6, 4)}):</span>
+                          <span className="font-bold text-rose-400">
+                            verifyProof() = {String(mevAttackRes.hijackedProofAcceptedOnChain)} (REJECTED!)
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-rose-300">Error: {mevAttackRes.error}</div>
+                    )}
+                  </div>
+                )}
+
+                {ragequitRes && (
+                  <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-3.5 font-mono text-[11px] space-y-1.5">
+                    {ragequitRes.ok ? (
+                      <>
+                        <div className="font-sans font-bold text-emerald-300">{ragequitRes.verdict}</div>
+                        <div>
+                          Recovered: <span className="text-white">{ragequitRes.principalRecoveredTbnb} tBNB</span> · Nullifier Burned:{" "}
+                          <span className="text-emerald-400">{String(ragequitRes.nullifierBurnedOnChain)}</span> (Gas {ragequitRes.ragequitGasUsed})
+                        </div>
+                        <div className="flex flex-wrap gap-3 pt-1">
+                          {ragequitRes.depositUrl && (
+                            <a href={ragequitRes.depositUrl} target="_blank" rel="noreferrer" className="text-amber-300 hover:underline">
+                              1. Censored Deposit TX ↗
+                            </a>
+                          )}
+                          {ragequitRes.ragequitUrl && (
+                            <a href={ragequitRes.ragequitUrl} target="_blank" rel="noreferrer" className="text-cyan-300 hover:underline">
+                              2. Unstoppable ragequitDirect TX ↗
+                            </a>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-rose-300">Error: {ragequitRes.error}</div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="rounded-2xl border border-slate-800 bg-[#0e121b] p-6">
@@ -798,8 +977,18 @@ export default function ZeroLineDashboard() {
               </div>
 
               <div className="mt-5 rounded-xl border border-amber-500/25 bg-amber-950/15 p-4 text-xs text-slate-300">
-                <div className="flex items-center gap-1.5 font-bold text-amber-300">
-                  <KeyRound className="h-4 w-4" /> Selective Compliance Audit Flow (Zcash UFVK + BSC Commitment)
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-bold text-amber-300">
+                    <KeyRound className="h-4 w-4" /> Selective Compliance Audit Flow (Zcash UFVK + BSC Commitment)
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExportComplianceReceipt}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-400/15 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-400/25"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {receiptExported ? "Exported JSON!" : "Export Audit Receipt JSON"}
+                  </button>
                 </div>
                 <p className="mt-1.5 leading-relaxed">
                   Institutions can prove source-of-funds cleanly to regulators by sharing their Zcash Unified Full Viewing Key
