@@ -57,37 +57,49 @@ class PoseidonMerkleTree {
   }
 }
 
+const LOG_RPCS = [
+  "https://bsc-testnet-rpc.publicnode.com",
+  "https://data-seed-prebsc-2-s1.bnbchain.org:8545",
+  "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+];
+
 async function fetchOrderedLeaves(provider: ethers.JsonRpcProvider, vault: ethers.Contract): Promise<bigint[]> {
   const latest = await provider.getBlockNumber();
   const iface = new ethers.Interface(VAULT_ABI);
   const tDirect = iface.getEvent("DirectShieldedDeposit")!.topicHash;
   const tAtomic = iface.getEvent("AtomicSettledToPool")!.topicHash;
 
-  const entries: Array<{ idx: number; leaf: bigint }> = [];
-  // Chunk log queries cleanly in 45,000-block slices for BSC Testnet RPC safety
-  for (let from = DEPLOY_BLOCK; from <= latest; from += 45000) {
-    const to = Math.min(from + 44999, latest);
-    const logs = await provider.getLogs({
-      address: ZEROLINE_CONFIG.contracts.zeroLineVault,
-      fromBlock: from,
-      toBlock: to,
-      topics: [[tDirect, tAtomic]],
-    });
-    for (const log of logs) {
-      const parsed = iface.parseLog(log);
-      if (!parsed) continue;
-      entries.push({
-        idx: Number(parsed.args.leafIndex),
-        leaf: BigInt(parsed.args.commitment),
-      });
+  for (const rpc of LOG_RPCS) {
+    try {
+      const logProvider = new ethers.JsonRpcProvider(rpc);
+      const entries: Array<{ idx: number; leaf: bigint }> = [];
+      for (let from = DEPLOY_BLOCK; from <= latest; from += 4000) {
+        const to = Math.min(from + 3999, latest);
+        const logs = await logProvider.getLogs({
+          address: ZEROLINE_CONFIG.contracts.zeroLineVault,
+          fromBlock: from,
+          toBlock: to,
+          topics: [[tDirect, tAtomic]],
+        });
+        for (const log of logs) {
+          const parsed = iface.parseLog(log);
+          if (!parsed) continue;
+          entries.push({
+            idx: Number(parsed.args.leafIndex),
+            leaf: BigInt(parsed.args.commitment),
+          });
+        }
+      }
+      entries.sort((a, b) => a.idx - b.idx);
+      const count = Number(await vault.nextLeafIndex());
+      if (entries.length === count) {
+        return entries.map((e) => e.leaf);
+      }
+    } catch {
+      // Try next BSC Testnet RPC endpoint
     }
   }
-  entries.sort((a, b) => a.idx - b.idx);
-  const count = Number(await vault.nextLeafIndex());
-  if (entries.length !== count) {
-    throw new Error(`Merkle tree leaf sync mismatch: found ${entries.length} events vs on-chain nextLeafIndex=${count}`);
-  }
-  return entries.map((e) => e.leaf);
+  throw new Error("Unable to sync Merkle leaves from BSC Testnet RPCs (rate-limited).");
 }
 
 export async function POST(req: NextRequest) {
