@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #07090e;
+  --panel: #0e121b;
+  --border: #20283a;
+  --zec: #f4b728;
+  --bnb: #f0b90b;
+  --cyan: #22d3ee;
+  --green: #10b981;
+}
+
+body {
+  background: radial-gradient(circle at 15% 0%, rgba(244, 183, 40, 0.09), transparent 42%),
+    radial-gradient(circle at 85% 6%, rgba(16, 185, 129, 0.08), transparent 40%),
+    var(--bg);
+  color: #eef2ff;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  min-height: 100vh;
+}
+
+code, pre, .font-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}

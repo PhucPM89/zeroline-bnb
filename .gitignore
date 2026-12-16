@@ -1,0 +1,16 @@
+node_modules/
+.env
+.env.*
+!.env.example
+contracts/cache/
+contracts/artifacts/
+contracts/typechain-types/
+circuits/build/*.ptau
+circuits/build/*_0000.zkey
+circuits/build/*.sym
+circuits/build/*.r1cs
+web/.next/
+web/out/
+.vercel/
+demo-assets/
+*.log
