@@ -206,7 +206,7 @@ async function main() {
     bscChainId: 97,
     vaultAddress: vaultAddr,
     trancheWei: tranche.toString(),
-    commitmentHex: "0x" + leaf.toString(16).padStart(64, "0"),
+    preCommitmentHex: "0x" + preCommitment.toString(16).padStart(64, "0"),
     hashlockHex: hashlock,
     zecTimelockUnix: zecTimelock,
     bnbTimelockUnix: bnbTimelock,

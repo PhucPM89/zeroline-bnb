@@ -17,8 +17,16 @@ export async function POST(req: NextRequest) {
     const suppliedHashlock = typeof body?.hashlockHex === "string" && /^0x[0-9a-fA-F]{64}$/.test(body.hashlockHex);
     const suppliedMakerPkh = typeof body?.makerPubKeyHashHex === "string" && /^0x[0-9a-fA-F]{40}$/.test(body.makerPubKeyHashHex);
     const suppliedRefundPkh = typeof body?.refundPubKeyHashHex === "string" && /^0x[0-9a-fA-F]{40}$/.test(body.refundPubKeyHashHex);
+    const hasPreCommField = body?.preCommitmentHex !== undefined && body?.preCommitmentHex !== null && body?.preCommitmentHex !== "";
+    if (hasPreCommField && (typeof body.preCommitmentHex !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(body.preCommitmentHex))) {
+      return NextResponse.json(
+        { ok: false, error: "preCommitmentHex must be a 32-byte 0x-prefixed hex string" },
+        { status: 400 }
+      );
+    }
+    const suppliedPreComm = hasPreCommField;
 
-    const previewOnly = !(suppliedHashlock && suppliedMakerPkh && suppliedRefundPkh);
+    const previewOnly = !(suppliedHashlock && suppliedMakerPkh && suppliedRefundPkh && suppliedPreComm);
     const hashlockHex = suppliedHashlock
       ? body.hashlockHex
       : ethers.sha256(ethers.hexlify(ethers.randomBytes(32)));
@@ -36,8 +44,8 @@ export async function POST(req: NextRequest) {
 
     // Sample 31 bytes (< BN254 SNARK_SCALAR_FIELD guaranteed!) & validate client-supplied preCommitment strictly < SNARK_SCALAR_FIELD
     const SNARK_SCALAR_FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
-    let commitmentHex = "0x00" + toHex(ethers.randomBytes(31));
-    if (typeof body?.preCommitmentHex === "string" && /^0x[0-9a-fA-F]{64}$/.test(body.preCommitmentHex)) {
+    let preCommitmentHex = "0x00" + toHex(ethers.randomBytes(31));
+    if (suppliedPreComm) {
       const val = BigInt(body.preCommitmentHex);
       if (val === 0n || val >= SNARK_SCALAR_FIELD) {
         return NextResponse.json(
@@ -45,7 +53,7 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      commitmentHex = body.preCommitmentHex;
+      preCommitmentHex = body.preCommitmentHex;
     }
 
     const htlc = buildZcashHtlcP2sh({
@@ -60,7 +68,7 @@ export async function POST(req: NextRequest) {
       bscChainId: 97,
       vaultAddress: ZEROLINE_CONFIG.contracts.zeroLineVault,
       trancheWei,
-      commitmentHex,
+      preCommitmentHex,
       hashlockHex,
       zecTimelockUnix,
       bnbTimelockUnix,

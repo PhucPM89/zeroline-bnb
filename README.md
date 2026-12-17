@@ -1,4 +1,4 @@
-# ZeroLine v3.1 — Red-Team Hardened Compliant Maker-Blind ZK-HTLC (Zcash Shielded Pool → BNB Chain)
+# ZeroLine v3.2 — Red-Team Hardened Compliant Maker-Blind ZK-HTLC (Zcash Shielded Pool → BNB Chain)
 
 > **BNB Chain Privacy Hackathon — Track Shielded Labs × NoirWallet (`Bringing ZEC to BNB Chain`)**  
 > Non-custodial Zcash `OP_SHA256` P2SH Atomic Settlement + **Client-Side In-Browser Depth-12 BN254 Groth16 WASM Prover** + On-Chain Leaf Binding + Dual-Root **Proof-of-Innocence** (`stateRoot + aspRoot`) + Zero-Knowledge Unstoppable **`ragequitShielded()`** (`requireAsp = 0`) + Official **`@rhea-finance/zcash-wallet-adapter@0.2.12`** live on **BNB Smart Chain Testnet (Chain ID 97)**.
@@ -9,9 +9,9 @@
   - **True Client-Side In-Browser Depth-12 Groth16 Prover:** Generates private `(nullifier, secret)` in browser RAM (`0 bytes` secret sent to server!) using `/zk/ZeroLineWithdraw.wasm` (`14,125` constraints, `9` public signals, `50` private signals) + `poseidon-lite`, verified locally AND live on BSC Testnet `ecPairing (0x08)`.
   - **1-Click Live BSC Testnet Cold-Start Gas Demo (`/api/live-zk-settle`):** Executes full on-chain BSC Testnet Maker-Blind HTLC + Groth16 withdrawal delivering `0.0019 tBNB` to a fresh 0-history BSC address.
   - **Live On-Chain Adversarial Lab (`/api/live-attack-proof`):** Fire a live MEV recipient-hijack attack against BSC `ecPairing (0x08)` (`verifyProof() == false`) AND verify zero-knowledge `ragequitShielded` (`requireAsp = 0`, zero plaintext secrets) via BSC `ecPairing` staticcall!
-- **ZeroLineVault v3.1 (BSC Testnet · Exact-Match Verified):** [`0x8097F0b55f73d4bd9Ed9145A80719f709E16403C`](https://testnet.bscscan.com/address/0x8097F0b55f73d4bd9Ed9145A80719f709E16403C) · [Sourcify Exact Match](https://repo.sourcify.dev/97/0x8097F0b55f73d4bd9Ed9145A80719f709E16403C)
-- **ZeroLineGroth16Verifier v3.1 (BN254 `ecPairing 0x08` · Exact-Match Verified):** [`0x5BB3422744F6272CbaF41391850f3CB682322A53`](https://testnet.bscscan.com/address/0x5BB3422744F6272CbaF41391850f3CB682322A53) · [Sourcify Exact Match](https://repo.sourcify.dev/97/0x5BB3422744F6272CbaF41391850f3CB682322A53)
-- **Live BN254 Groth16 Cold-Start Gas Withdrawal TX:** [`0xa2f61bc7...15d0298`](https://testnet.bscscan.com/tx/0xa2f61bc7e694dbab606894f232e00d47b8be3468f7723ac3e72aea02315d0298) (`352,874 gas`, `962ms` prove, delivered `0.0019 tBNB` to brand-new 0-history wallet `0x49089970FC1473fb8398301666441b368ED9311F`)
+- **ZeroLineVault v3.2 (BSC Testnet · Exact-Match Verified):** [`0xFcd0b1AC30Af9fc91c0a9679a4c560088c3b3Ef9`](https://testnet.bscscan.com/address/0xFcd0b1AC30Af9fc91c0a9679a4c560088c3b3Ef9) · [Sourcify Exact Match](https://repo.sourcify.dev/97/0xFcd0b1AC30Af9fc91c0a9679a4c560088c3b3Ef9)
+- **ZeroLineGroth16Verifier v3.2 (BN254 `ecPairing 0x08` · Exact-Match Verified):** [`0xd9d97F6a5100d2932c803639f7D3010D8b68D731`](https://testnet.bscscan.com/address/0xd9d97F6a5100d2932c803639f7D3010D8b68D731) · [Sourcify Exact Match](https://repo.sourcify.dev/97/0xd9d97F6a5100d2932c803639f7D3010D8b68D731)
+- **Live BN254 Groth16 Cold-Start Gas Withdrawal TX:** [`0xd8f42bab...b6d0d6`](https://testnet.bscscan.com/tx/0xd8f42bab4744fe3c7ae33283131796646ba5e8c691d7c4d580a508daf9b6d0d6) (`352,876 gas`, `1,463ms` prove, delivered `0.0019 tBNB` to brand-new 0-history wallet `0x0064a22D01457DbfD4feCBf1aec4EdF6BECeE359`)
 
 ---
 
@@ -46,7 +46,7 @@ flowchart LR
 
 ---
 
-## Red-Team Security Audit (Round 1 + Round 2 · 7/7 Hardhat Groth16 Tests PASS)
+## Red-Team Security Audit (Round 1 + Round 2 + Round 3 · 9/9 Hardhat Groth16 Tests PASS)
 
 1. **`[CRITICAL #1]` On-Chain Denomination & Domain Leaf Binding:** Computes `leaf = Poseidon3(preCommitment, msg.value, domain)` on-chain, killing Tranche Escalation (`0.002 -> 0.01 BNB` drain).
 2. **`[CRITICAL #2]` Atomic Swap Preimage Front-Run Immunity:** `hashlockUsed` blocks new locks from reusing revealed hashlocks, never bricks pre-existing legitimate locks if a rival Sybil settles first; `leafExists` reserved only at settlement.
@@ -54,6 +54,8 @@ flowchart LR
 4. **`[HIGH #4]` Depth-12 Tree (4,096 Leaves), 256-Root History, Per-Maker Cap (32) & 1% Expiry Bond:** Defeats zero-capital 7-day bridge freezes and root-eviction DoS.
 5. **`[HIGH #5]` Revocable ASP Roots (`revokeAspRoot`) & 32-Bit Zcash CLTV Bounds (`<= 0xFFFFFFFF`):** Prevents stale ASP bypasses and unspendable 6-byte BIP-65 refund scripts.
 6. **`[MEDIUM #6]` Cross-Chain Domain Separation & Designated Relayer Binding:** Binds `domain = Poseidon2(chainId, vaultAddress)` and enforces `msg.sender == relayer` when `fee > 0`.
+7. **`[HIGH #7]` Pull-Over-Push Expired Lock Refunds (`claimableRefunds` + `claimRefund()`):** Makes permissionless expired-lock eviction unconditionally un-blockable even by reverting EIP-1167 maker clones.
+8. **`[HIGH #8]` ZIP-302 `preCommitment` Exact Binding & Cross-Tranche `preCommitmentUsed` Guard:** Prevents double-hashing in ZIP-302 memos and cross-denomination nullifier lockup; uses `isKnownStateRoot()` in relayer settlement.
 
 ---
 
@@ -63,7 +65,7 @@ flowchart LR
 # 1. Run Zcash P2SH OP_SHA256 + 512B Shielded Memo tests (2/2 PASS)
 cd packages/zcash-script && npm test
 
-# 2. Run all 8 Adversarial Hardhat BN254 Groth16 + HTLC + Ragequit tests (8/8 PASS)
+# 2. Run all 9 Adversarial Hardhat BN254 Groth16 + HTLC + Ragequit tests (9/9 PASS)
 cd ../../contracts && npm install && npx hardhat test
 
 # 3. Independently audit live BSC Testnet state & 10/10 TX receipts (Zero Keys Needed)

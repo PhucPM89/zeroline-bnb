@@ -205,12 +205,32 @@ export function encodeZeroLineShieldedMemo({
   vaultAddress,
   trancheWei,
   commitmentHex,
+  preCommitmentHex,
   hashlockHex,
   zecTimelockUnix,
   bnbTimelockUnix,
 }) {
+  if (
+    !Number.isInteger(zecTimelockUnix) ||
+    !Number.isInteger(bnbTimelockUnix) ||
+    zecTimelockUnix < 500_000_000 ||
+    zecTimelockUnix > 0xffffffff ||
+    bnbTimelockUnix < 500_000_000 ||
+    bnbTimelockUnix > 0xffffffff
+  ) {
+    throw new Error("Timelocks must be integer UNIX timestamps in [500_000_000, 0xFFFFFFFF]");
+  }
   if (zecTimelockUnix < bnbTimelockUnix + 1800) {
     throw new Error("Asymmetric timelock safety violated: T_ZEC must exceed T_BNB by at least 30 minutes");
+  }
+  const preComm = preCommitmentHex || commitmentHex;
+  if (typeof preComm !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(preComm)) {
+    throw new Error("preCommitmentHex must be a 32-byte 0x-prefixed hex field element");
+  }
+  const SNARK_SCALAR_FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+  const val = BigInt(preComm);
+  if (val === 0n || val >= SNARK_SCALAR_FIELD) {
+    throw new Error("preCommitmentHex must be in (0, BN254_SNARK_SCALAR_FIELD)");
   }
   const payload = JSON.stringify({
     p: "zeroline",
@@ -218,7 +238,7 @@ export function encodeZeroLineShieldedMemo({
     cid: bscChainId,
     vault: vaultAddress,
     tranche: String(trancheWei),
-    preCommitment: commitmentHex,
+    preCommitment: preComm,
     h: hashlockHex,
     tz: zecTimelockUnix,
     tb: bnbTimelockUnix,

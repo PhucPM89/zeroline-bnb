@@ -84,9 +84,11 @@ contract ZeroLineVault is Ownable, ReentrancyGuard {
 
     mapping(uint256 => AtomicLock) public locks;
     mapping(uint256 => bool) public leafExists;
+    mapping(uint256 => bool) public preCommitmentUsed; // Round-3 MED-3: blocks cross-denomination preCommitment reuse
     mapping(bytes32 => bool) public hashlockUsed; // Marked ONLY on preimage reveal in settleAtomicToPool!
     mapping(address => mapping(bytes32 => bool)) public activeMakerHashlock;
     mapping(address => uint32) public makerActiveLocks;
+    mapping(address => uint256) public claimableRefunds; // Round-3 HIGH-1: pull-over-push defeats reverting-maker DoS!
     uint32 public activeLockCount;
 
     // On-chain Depth-12 Poseidon Incremental Merkle Tree (`stateRoot`)
@@ -123,6 +125,7 @@ contract ZeroLineVault is Ownable, ReentrancyGuard {
         uint256 newStateRoot
     );
     event AtomicLockRefunded(uint256 indexed lockId, address indexed maker, uint256 denomination);
+    event RefundClaimed(address indexed maker, uint256 amount);
     event DirectShieldedDeposit(
         address indexed depositor,
         uint256 indexed leaf,
@@ -237,7 +240,7 @@ contract ZeroLineVault is Ownable, ReentrancyGuard {
 
         // CRITICAL-1 FIX: Compute Merkle leaf ON-CHAIN binding exact `msg.value` + `domain`!
         uint256 leaf = poseidon3.poseidon([preCommitment, msg.value, domain]);
-        if (leafExists[leaf]) revert DuplicateCommitment();
+        if (leafExists[leaf] || preCommitmentUsed[preCommitment]) revert DuplicateCommitment();
 
         // Round-2 HIGH-1 FIX: Do NOT occupy `leafExists[leaf]` before settlement so mempool attackers
         // cannot lock out a victim's `preCommitment` for 7 days! Uniqueness is enforced atomically at settlement.
@@ -275,13 +278,14 @@ contract ZeroLineVault is Ownable, ReentrancyGuard {
         if (lk.state != LockState.Active) revert LockNotActive();
         if (block.timestamp > lk.expiresAt) revert LockExpired();
         if (sha256(abi.encodePacked(preimage)) != lk.hashlock) revert InvalidPreimage();
-        if (leafExists[lk.leaf]) revert DuplicateCommitment();
+        if (leafExists[lk.leaf] || preCommitmentUsed[lk.preCommitment]) revert DuplicateCommitment();
 
         // Round-2 CRIT-1 FIX: NEVER revert on `hashlockUsed[lk.hashlock]` inside `settleAtomicToPool`!
         // `lk.state != LockState.Active` prevents double-settling this lock, while keeping any pre-existing
         // legitimate lock unconditionally settleable even if a rival Sybil lock revealed `preimage` first!
         lk.state = LockState.SettledToPool;
         leafExists[lk.leaf] = true;
+        preCommitmentUsed[lk.preCommitment] = true;
         hashlockUsed[lk.hashlock] = true;
         activeMakerHashlock[lk.maker][lk.hashlock] = false;
         makerActiveLocks[lk.maker] -= 1;
@@ -308,15 +312,24 @@ contract ZeroLineVault is Ownable, ReentrancyGuard {
         makerActiveLocks[lk.maker] -= 1;
         activeLockCount -= 1;
 
-        // Round-2 HIGH-1 FIX: 1% anti-spam bond on expired un-settled locks prevents zero-cost 7-day bridge freezes!
+        // Round-2 HIGH-1 + Round-3 HIGH-1 FIX:
+        // 1% anti-spam bond + pull-over-push `claimableRefunds` so malicious reverting maker clones
+        // can NEVER block permissionless eviction of expired locks or freeze `activeLockCount`!
         uint256 antiSpamFee = (lk.denomination * EXPIRED_LOCK_FEE_BPS) / BPS_DENOMINATOR;
         uint256 refundAmount = lk.denomination - antiSpamFee;
         accruedAntiSpamFees += antiSpamFee;
-
-        (bool ok, ) = lk.maker.call{value: refundAmount}("");
-        if (!ok) revert TransferFailed();
+        claimableRefunds[lk.maker] += refundAmount;
 
         emit AtomicLockRefunded(lockId, lk.maker, refundAmount);
+    }
+
+    function claimRefund() external nonReentrant {
+        uint256 amount = claimableRefunds[msg.sender];
+        if (amount == 0) revert TransferFailed();
+        claimableRefunds[msg.sender] = 0;
+        (bool ok, ) = payable(msg.sender).call{value: amount}("");
+        if (!ok) revert TransferFailed();
+        emit RefundClaimed(msg.sender, amount);
     }
 
     function depositShieldedDirect(uint256 preCommitment) external payable nonReentrant returns (uint32 leafIndex) {
@@ -326,9 +339,10 @@ contract ZeroLineVault is Ownable, ReentrancyGuard {
 
         // CRITICAL-1 FIX: Bind exact msg.value + domain into Merkle leaf ON-CHAIN!
         uint256 leaf = poseidon3.poseidon([preCommitment, msg.value, domain]);
-        if (leafExists[leaf]) revert DuplicateCommitment();
+        if (leafExists[leaf] || preCommitmentUsed[preCommitment]) revert DuplicateCommitment();
 
         leafExists[leaf] = true;
+        preCommitmentUsed[preCommitment] = true;
         leafIndex = _insertLeaf(leaf);
         emit DirectShieldedDeposit(msg.sender, leaf, preCommitment, msg.value, leafIndex, stateRoots[currentRootIndex]);
     }

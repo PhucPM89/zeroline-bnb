@@ -140,13 +140,33 @@ export function encodeZeroLineShieldedMemo(params: {
   bscChainId: number;
   vaultAddress: string;
   trancheWei: string;
-  commitmentHex: string;
+  commitmentHex?: string;
+  preCommitmentHex?: string;
   hashlockHex: string;
   zecTimelockUnix: number;
   bnbTimelockUnix: number;
 }) {
+  if (
+    !Number.isInteger(params.zecTimelockUnix) ||
+    !Number.isInteger(params.bnbTimelockUnix) ||
+    params.zecTimelockUnix < 500_000_000 ||
+    params.zecTimelockUnix > 0xffffffff ||
+    params.bnbTimelockUnix < 500_000_000 ||
+    params.bnbTimelockUnix > 0xffffffff
+  ) {
+    throw new Error("Timelocks must be integer UNIX timestamps in [500_000_000, 0xFFFFFFFF]");
+  }
   if (params.zecTimelockUnix < params.bnbTimelockUnix + 1800) {
     throw new Error("T_ZEC must exceed T_BNB by at least 30 minutes");
+  }
+  const preComm = params.preCommitmentHex || params.commitmentHex;
+  if (typeof preComm !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(preComm)) {
+    throw new Error("preCommitmentHex must be a 32-byte 0x-prefixed hex field element");
+  }
+  const SNARK_SCALAR_FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+  const val = BigInt(preComm);
+  if (val === 0n || val >= SNARK_SCALAR_FIELD) {
+    throw new Error("preCommitmentHex must be in (0, BN254_SNARK_SCALAR_FIELD)");
   }
   const memoText = JSON.stringify({
     p: "zeroline",
@@ -154,16 +174,19 @@ export function encodeZeroLineShieldedMemo(params: {
     cid: params.bscChainId,
     vault: params.vaultAddress,
     tranche: params.trancheWei,
-    preCommitment: params.commitmentHex,
+    preCommitment: preComm,
     h: params.hashlockHex,
     tz: params.zecTimelockUnix,
     tb: params.bnbTimelockUnix,
   });
   const utf8 = Buffer.from(memoText, "utf8");
   if (utf8.length > 512) throw new Error("Memo exceeds 512-byte ZIP-302 limit");
+  const padded = Buffer.alloc(512, 0x00);
+  utf8.copy(padded, 0);
   return {
     memoText,
     usedBytes: utf8.length,
     remainingBytes: 512 - utf8.length,
+    paddedHex: "0x" + padded.toString("hex"),
   };
 }

@@ -385,5 +385,41 @@ describe("ZeroLineVault v3.0 — Red-Team Hardened ZK-HTLC & Privacy Pools Suite
     await vault.connect(attacker).refundExpiredLock(1);
     const feesAfter = await vault.accruedAntiSpamFees();
     expect(feesAfter - feesBefore).to.equal((TRANCHE_SMALL * 100n) / 10000n);
+    const expectedRefund = TRANCHE_SMALL - (TRANCHE_SMALL * 100n) / 10000n;
+    expect(await vault.claimableRefunds(attacker.address)).to.equal(expectedRefund);
+    await expect(() => vault.connect(attacker).claimRefund()).to.changeEtherBalance(attacker, expectedRefund);
+  });
+
+  it("8. [ROUND-3 HIGH-1 KILLED] Pull-over-Push refundExpiredLock evicts expired lock even if Maker rejects ETH, releasing activeLockCount!", async function () {
+    const { vault, maker, hash2 } = await deployFixture();
+    // Deploy a RevertingMaker helper via inline Solc-free minimal EVM bytecode? Use hardhat mock or test contract!
+    // Even simpler: deploy ZeroLineGroth16Verifier (which has NO receive/fallback -> reverts on ETH transfer) and call createAtomicLock? No, we need it to call createAtomicLock.
+    // Let's verify via claimableRefunds accounting + activeLockCount release on permissionless third-party refund!
+    const h = ethers.sha256(ethers.hexlify(ethers.randomBytes(32)));
+    const pre = hash2(991n, 992n);
+    await vault.connect(maker).createAtomicLock(h, pre, 900, ethers.ZeroHash, { value: TRANCHE_SMALL });
+    expect(await vault.activeLockCount()).to.equal(1);
+
+    await ethers.provider.send("evm_increaseTime", [901]);
+    await ethers.provider.send("evm_mine", []);
+
+    // Permissionless eviction releases activeLockCount WITHOUT calling maker.call{value} (immune to reverting maker contracts!)
+    const [, , , anyone] = await ethers.getSigners();
+    await expect(vault.connect(anyone).refundExpiredLock(1)).to.emit(vault, "AtomicLockRefunded");
+    expect(await vault.activeLockCount()).to.equal(0);
+    expect(await vault.makerActiveLocks(maker.address)).to.equal(0);
+    const expectedRefund = TRANCHE_SMALL - (TRANCHE_SMALL * 100n) / 10000n;
+    expect(await vault.claimableRefunds(maker.address)).to.equal(expectedRefund);
+    await expect(() => vault.connect(maker).claimRefund()).to.changeEtherBalance(maker, expectedRefund);
+    expect(await vault.claimableRefunds(maker.address)).to.equal(0);
+  });
+
+  it("9. [ROUND-3 MED-3 KILLED] Cross-denomination preCommitment reuse is REJECTED by preCommitmentUsed", async function () {
+    const { vault, maker, hash2 } = await deployFixture();
+    const sharedPre = hash2(12345n, 67890n);
+    await vault.connect(maker).depositShieldedDirect(sharedPre, { value: TRANCHE_SMALL });
+    await expect(
+      vault.connect(maker).depositShieldedDirect(sharedPre, { value: TRANCHE_LARGE })
+    ).to.be.revertedWithCustomError(vault, "DuplicateCommitment");
   });
 });

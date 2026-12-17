@@ -104,7 +104,7 @@ export default function BrowserGroth16Prover() {
       ];
       const pC = [proof.pi_c[0], proof.pi_c[1]];
 
-      const verifyRes = await fetch("/api/verify-proof", {
+      const verifyResp = await fetch("/api/verify-proof", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -114,7 +114,11 @@ export default function BrowserGroth16Prover() {
           pubSignals: publicSignals,
           hijackRecipient: "0x000000000000000000000000000000000000dEaD",
         }),
-      }).then((r) => r.json());
+      });
+      const verifyRes = await verifyResp.json();
+      if (!verifyResp.ok || !verifyRes.ok) {
+        throw new Error(verifyRes?.error || `On-chain verifier HTTP ${verifyResp.status}`);
+      }
 
       setRes({
         ok: true,
