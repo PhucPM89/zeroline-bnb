@@ -34,11 +34,19 @@ export async function POST(req: NextRequest) {
       ? body.refundPubKeyHashHex
       : "0x" + toHex(sha256Bytes(Buffer.from("zeroline-preview-refund-pkh-" + network))).slice(0, 40);
 
-    // Sample 31 bytes (< BN254 SNARK_SCALAR_FIELD guaranteed!)
-    const commitmentHex =
-      typeof body?.preCommitmentHex === "string" && /^0x[0-9a-fA-F]{64}$/.test(body.preCommitmentHex)
-        ? body.preCommitmentHex
-        : "0x00" + toHex(ethers.randomBytes(31));
+    // Sample 31 bytes (< BN254 SNARK_SCALAR_FIELD guaranteed!) & validate client-supplied preCommitment strictly < SNARK_SCALAR_FIELD
+    const SNARK_SCALAR_FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+    let commitmentHex = "0x00" + toHex(ethers.randomBytes(31));
+    if (typeof body?.preCommitmentHex === "string" && /^0x[0-9a-fA-F]{64}$/.test(body.preCommitmentHex)) {
+      const val = BigInt(body.preCommitmentHex);
+      if (val === 0n || val >= SNARK_SCALAR_FIELD) {
+        return NextResponse.json(
+          { ok: false, error: "preCommitmentHex must be in (0, BN254_SNARK_SCALAR_FIELD)" },
+          { status: 400 }
+        );
+      }
+      commitmentHex = body.preCommitmentHex;
+    }
 
     const htlc = buildZcashHtlcP2sh({
       hashlockHex,

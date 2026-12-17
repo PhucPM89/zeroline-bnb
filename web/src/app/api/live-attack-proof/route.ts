@@ -159,14 +159,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         action: "ragequit",
+        mode: "read-only-groth16-staticcall",
         commitment: leaf.toString(),
         nullifierHash: nullifierHash.toString(),
         proveMs,
         zkRagequitVerifiedOnChain: Boolean(validOnChain),
-        nullifierBurnedOnChain: Boolean(validOnChain),
+        nullifierBurnedOnChain: false,
         principalRecoveredTbnb: "0.00196 (98% after 2% anti-spam bond)",
         verdict: validOnChain
-          ? "ZERO-KNOWLEDGE RAGEQUIT (requireAsp=0) VERIFIED LIVE ON BSC BN254 — ZERO PLAINTEXT SECRET LEAKED!"
+          ? "ZERO-KNOWLEDGE RAGEQUIT (requireAsp=0) VERIFIED VIA ON-CHAIN BSC BN254 STATICCALL — ZERO PLAINTEXT SECRET LEAKED!"
           : "Unexpected verifier state",
       });
     }

@@ -355,8 +355,9 @@ async function main() {
 
   const outPath = path.join(outDir, "bscTestnet.json");
   fs.writeFileSync(outPath, JSON.stringify(manifest, null, 2));
-  console.log("\n=== ZEROLINE LIVE BSC TESTNET + BN254 GROTH16 E2E COMPLETE! ===");
+  console.log("\n=== ZEROLINE v3.1 LIVE BSC TESTNET + BN254 GROTH16 E2E COMPLETE! ===");
   console.log("Manifest saved:", outPath);
+  process.exit(0);
 }
 
 main().catch((e) => {

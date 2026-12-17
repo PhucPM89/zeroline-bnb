@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const TREE_LEVELS = ZEROLINE_CONFIG.treeLevels;
-const DEPLOY_BLOCK = 149021800; // Exact block just before ZeroLineVault v3.0 deployment on BSC Testnet
+const DEPLOY_BLOCK = 149029000; // Exact block just before ZeroLineVault v3.0 deployment on BSC Testnet
 
 let lastRunMs = 0;
 
@@ -206,7 +206,7 @@ export async function POST(req: NextRequest) {
     // 2. Settle preimage via EVM sha256(0x02) -> inserts on-chain-bound leaf into Depth-12 tree
     const txSettle = await vault.settleAtomicToPool(lockId, preimage);
     const rcptSettle = await txSettle.wait();
-    let newLeafIndex = stateTree.leaves.length;
+    let newLeafIndex = -1;
     for (const log of rcptSettle?.logs ?? []) {
       try {
         const p = iface.parseLog(log);
@@ -216,8 +216,26 @@ export async function POST(req: NextRequest) {
         }
       } catch {}
     }
-    stateTree.insert(leaf);
-    aspTree.insert(leaf);
+    if (newLeafIndex < 0) throw new Error("Failed to parse leafIndex from AtomicSettledToPool receipt");
+
+    // Round-2 MED-3 FIX: Re-sync on-chain leaves AFTER settleAtomicToPool confirms so concurrent
+    // deposits can never desync stateTree.getRoot() and orphan funds!
+    if (newLeafIndex !== stateTree.leaves.length) {
+      const freshLeaves = await fetchOrderedLeaves(provider, vault);
+      stateTree.leaves.length = 0;
+      aspTree.leaves.length = 0;
+      for (const lv of freshLeaves) {
+        stateTree.insert(lv);
+        aspTree.insert(lv);
+      }
+    } else {
+      stateTree.insert(leaf);
+      aspTree.insert(leaf);
+    }
+    const onChainRoot = BigInt(await vault.getLatestStateRoot());
+    if (stateTree.getRoot() !== onChainRoot) {
+      throw new Error("On-chain Merkle root changed concurrently; retry request cleanly");
+    }
 
     // 3. ASP publishes updated clean Association Set root
     const txAsp = await vault.publishAspRoot(aspTree.getRoot(), `ipfs://zeroline-asp-v3-leaf-${newLeafIndex}`);

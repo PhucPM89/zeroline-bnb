@@ -341,4 +341,49 @@ describe("ZeroLineVault v3.0 — Red-Team Hardened ZK-HTLC & Privacy Pools Suite
       vault.connect(maker).createAtomicLock(hashlock, makerPre, 3600, ethers.ZeroHash, { value: TRANCHE_LARGE })
     ).to.emit(vault, "AtomicLockCreated");
   });
+
+  it("6. [ROUND-2 CRIT-1 KILLED] Rival lock settling preimage first CANNOT brick User's legitimate lock!", async function () {
+    const { vault, maker, attacker, hash2 } = await deployFixture();
+    const preimage = ethers.hexlify(ethers.randomBytes(32));
+    const hashlock = ethers.sha256(preimage);
+    const userPre = hash2(101n, 202n);
+    const sybilPre = hash2(303n, 404n);
+
+    // Lock #1: Honest Maker creates 0.01 BNB lock for User
+    await vault.connect(maker).createAtomicLock(hashlock, userPre, 3600, ethers.ZeroHash, { value: TRANCHE_LARGE });
+    // Lock #2: Malicious Sybil creates 0.002 BNB lock sharing the exact same hashlock
+    await vault.connect(attacker).createAtomicLock(hashlock, sybilPre, 900, ethers.ZeroHash, { value: TRANCHE_SMALL });
+
+    // Sybil front-runs preimage reveal on Lock #2 first!
+    await expect(vault.connect(attacker).settleAtomicToPool(2, preimage)).to.emit(vault, "AtomicSettledToPool");
+
+    // User's Lock #1 MUST STILL SETTLE CLEANLY (cannot be bricked by DuplicateHashlock)!
+    await expect(vault.connect(maker).settleAtomicToPool(1, preimage)).to.emit(vault, "AtomicSettledToPool");
+
+    // But NO NEW lock can reuse the already-revealed hashlock!
+    await expect(
+      vault.connect(attacker).createAtomicLock(hashlock, hash2(505n, 606n), 900, ethers.ZeroHash, { value: TRANCHE_SMALL })
+    ).to.be.revertedWithCustomError(vault, "DuplicateHashlock");
+  });
+
+  it("7. [ROUND-2 HIGH-1 KILLED] Un-griefable preCommitment in mempool + 1% expired-lock anti-spam bond", async function () {
+    const { vault, maker, attacker, hash2 } = await deployFixture();
+    const victimPre = hash2(777n, 888n);
+    const fakeHashlock = ethers.sha256(ethers.hexlify(ethers.randomBytes(32)));
+
+    // Attacker tries to grief victimPre in mempool via createAtomicLock
+    await vault.connect(attacker).createAtomicLock(fakeHashlock, victimPre, 900, ethers.ZeroHash, { value: TRANCHE_SMALL });
+    // Victim's direct shielded deposit with the EXACT SAME preCommitment MUST STILL SUCCEED!
+    await expect(
+      vault.connect(maker).depositShieldedDirect(victimPre, { value: TRANCHE_SMALL })
+    ).to.emit(vault, "DirectShieldedDeposit");
+
+    // When attacker's spam lock expires, 1% anti-spam bond is retained in accruedAntiSpamFees!
+    await ethers.provider.send("evm_increaseTime", [901]);
+    await ethers.provider.send("evm_mine", []);
+    const feesBefore = await vault.accruedAntiSpamFees();
+    await vault.connect(attacker).refundExpiredLock(1);
+    const feesAfter = await vault.accruedAntiSpamFees();
+    expect(feesAfter - feesBefore).to.equal((TRANCHE_SMALL * 100n) / 10000n);
+  });
 });

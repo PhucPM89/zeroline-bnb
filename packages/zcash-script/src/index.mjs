@@ -1,4 +1,4 @@
-import crypto from "node:crypto";
+﻿import crypto from "node:crypto";
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
@@ -137,7 +137,7 @@ export function buildZcashHtlcP2sh({
   if (hashlock.length !== 32) throw new Error("hashlock must be exactly 32 bytes (SHA-256)");
   if (makerPkh.length !== 20) throw new Error("makerPubKeyHash must be exactly 20 bytes (HASH160)");
   if (refundPkh.length !== 20) throw new Error("refundPubKeyHash must be exactly 20 bytes (HASH160)");
-  if (locktimeUnix < 500_000_000) throw new Error("locktimeUnix must be a Unix timestamp >= 500,000,000");
+  if (!Number.isInteger(locktimeUnix) || locktimeUnix < 500_000_000 || locktimeUnix > 0xffffffff) throw new Error("locktimeUnix must be a valid 32-bit Unix timestamp in [500_000_000, 0xFFFFFFFF]");
 
   const lockBytes = encodeScriptNum(locktimeUnix);
 
@@ -200,7 +200,7 @@ export function buildZcashHtlcP2sh({
  * field (ZIP-302). Contains ZERO plaintext BSC recipient address — only the Poseidon commitment leaf!
  */
 export function encodeZeroLineShieldedMemo({
-  version = 1,
+  version = 3,
   bscChainId = 97,
   vaultAddress,
   trancheWei,
@@ -218,7 +218,7 @@ export function encodeZeroLineShieldedMemo({
     cid: bscChainId,
     vault: vaultAddress,
     tranche: String(trancheWei),
-    leaf: commitmentHex,
+    preCommitment: commitmentHex,
     h: hashlockHex,
     tz: zecTimelockUnix,
     tb: bnbTimelockUnix,

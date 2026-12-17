@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useState } from "react";
 import { CheckCircle2, Cpu, Lock, RefreshCw, ShieldCheck } from "lucide-react";
@@ -152,7 +152,7 @@ export default function BrowserGroth16Prover() {
             </div>
             <p className="text-xs text-slate-400">
               Generates private <code className="text-amber-300">(nullifier, secret)</code> inside your browser RAM, computes
-              a real <code className="text-cyan-300">11,526-constraint</code> Groth16 proof via{" "}
+              a real <code className="text-cyan-300">14,125-constraint Depth-12</code> Groth16 proof via{" "}
               <code className="text-white">/zk/ZeroLineWithdraw.wasm</code>, and checks ONLY public{" "}
               <code className="text-emerald-300">(pA, pB, pC)</code> live on BSC Testnet{" "}
               <code className="text-cyan-200">{shortHex(ZEROLINE_CONFIG.contracts.groth16Verifier, 6, 4)}</code>!
