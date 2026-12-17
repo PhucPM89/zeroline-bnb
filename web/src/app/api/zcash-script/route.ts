@@ -11,15 +11,34 @@ export async function POST(req: NextRequest) {
     const network: "mainnet" | "testnet" = body?.network === "testnet" ? "testnet" : "mainnet";
     const trancheWei = String(body?.trancheWei || "2000000000000000");
 
-    const preimage = ethers.hexlify(ethers.randomBytes(32));
-    const hashlockHex = ethers.sha256(preimage);
+    // Red-Team v3.0 Fix [HIGH-5]: Never generate & discard secret preimages server-side claiming client custody!
+    // Accept client-derived hashlock, preCommitment (< BN254 scalar), and real wallet PKHs;
+    // when omitted, clearly label output as non-spendable preview-only compilation.
+    const suppliedHashlock = typeof body?.hashlockHex === "string" && /^0x[0-9a-fA-F]{64}$/.test(body.hashlockHex);
+    const suppliedMakerPkh = typeof body?.makerPubKeyHashHex === "string" && /^0x[0-9a-fA-F]{40}$/.test(body.makerPubKeyHashHex);
+    const suppliedRefundPkh = typeof body?.refundPubKeyHashHex === "string" && /^0x[0-9a-fA-F]{40}$/.test(body.refundPubKeyHashHex);
+
+    const previewOnly = !(suppliedHashlock && suppliedMakerPkh && suppliedRefundPkh);
+    const hashlockHex = suppliedHashlock
+      ? body.hashlockHex
+      : ethers.sha256(ethers.hexlify(ethers.randomBytes(32)));
+
     const nowSec = Math.floor(Date.now() / 1000);
     const bnbTimelockUnix = nowSec + 3600;
     const zecTimelockUnix = nowSec + 7200; // T_ZEC = 2 * T_BNB asymmetric safety!
 
-    const makerPkh = "0x" + toHex(sha256Bytes(Buffer.from("zeroline-maker-pkh-" + network))).slice(0, 40);
-    const refundPkh = "0x" + toHex(sha256Bytes(Buffer.from("zeroline-refund-pkh-" + Date.now()))).slice(0, 40);
-    const commitmentHex = ethers.hexlify(ethers.randomBytes(32));
+    const makerPkh = suppliedMakerPkh
+      ? body.makerPubKeyHashHex
+      : "0x" + toHex(sha256Bytes(Buffer.from("zeroline-preview-maker-pkh-" + network))).slice(0, 40);
+    const refundPkh = suppliedRefundPkh
+      ? body.refundPubKeyHashHex
+      : "0x" + toHex(sha256Bytes(Buffer.from("zeroline-preview-refund-pkh-" + network))).slice(0, 40);
+
+    // Sample 31 bytes (< BN254 SNARK_SCALAR_FIELD guaranteed!)
+    const commitmentHex =
+      typeof body?.preCommitmentHex === "string" && /^0x[0-9a-fA-F]{64}$/.test(body.preCommitmentHex)
+        ? body.preCommitmentHex
+        : "0x00" + toHex(ethers.randomBytes(31));
 
     const htlc = buildZcashHtlcP2sh({
       hashlockHex,
@@ -41,7 +60,13 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      preimagePreview: preimage.slice(0, 18) + "… (kept client-side)",
+      previewOnly,
+      fundingWarning: previewOnly
+        ? "PREVIEW SCRIPT ONLY — supply real client-generated hashlockHex & NoirWallet pubKeyHashes before funding ZEC!"
+        : "Client-owned hashlock & wallet pubKeyHashes bound cleanly.",
+      preimagePreview: previewOnly
+        ? "N/A (preview hashlock only — supply client hashlockHex for live swaps)"
+        : "Client-held secret (never sent to server)",
       hashlockHex,
       bnbTimelockUnix,
       zecTimelockUnix,

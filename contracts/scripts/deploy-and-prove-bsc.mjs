@@ -13,7 +13,7 @@ if (!process.env.DEPLOYER_PRIVATE_KEY) {
 }
 
 const RPC_URL = process.env.BSC_TESTNET_RPC || "https://data-seed-prebsc-1-s1.bnbchain.org:8545";
-const TREE_LEVELS = 10;
+const TREE_LEVELS = 12;
 const WASM_PATH = path.resolve("d:/Hackathon-BNB-Zec/circuits/build/ZeroLineWithdraw_js/ZeroLineWithdraw.wasm");
 const ZKEY_PATH = path.resolve("d:/Hackathon-BNB-Zec/circuits/build/ZeroLineWithdraw_final.zkey");
 
@@ -109,7 +109,7 @@ async function main() {
   const net = await provider.getNetwork();
   const bal = await provider.getBalance(deployer.address);
 
-  console.log("=== ZeroLine v2.0 — BSC Testnet Deploy + Live BN254 Groth16 E2E Proof ===");
+  console.log("=== ZeroLine v3.0 (Red-Team Hardened) — BSC Testnet Deploy + Live BN254 Groth16 E2E Proof ===");
   console.log("Chain ID:", net.chainId.toString());
   console.log("Deployer:", deployer.address);
   console.log("Balance: ", ethers.formatEther(bal), "tBNB");
@@ -154,7 +154,8 @@ async function main() {
   const vaultTx = vault.deploymentTransaction();
   await vault.waitForDeployment();
   const vaultAddr = await vault.getAddress();
-  console.log("  ZeroLineVault v2.0:", vaultAddr, "tx:", vaultTx.hash);
+  const domain = BigInt(await vault.domain());
+  console.log("  ZeroLineVault v3.0:", vaultAddr, "tx:", vaultTx.hash, "domain:", domain.toString());
 
   // 4. Execute Live Maker-Blind Compliant ZK-HTLC E2E Proof on BSC Testnet!
   console.log("\n[4/4] Running LIVE Maker-Blind Compliant ZK-HTLC + BN254 Groth16 Withdrawal on BSC Testnet...");
@@ -169,15 +170,17 @@ async function main() {
   const aspTree = new PoseidonMerkleTree(TREE_LEVELS, hash2);
   const tranche = TRANCHES[0]; // 0.002 tBNB
 
-  // Pre-seed 2 clean decoy commitments so anonymity set > 1 immediately!
-  const decoy1 = hash3(1010101n, 2020202n, tranche);
-  const decoy2 = hash3(3030303n, 4040404n, tranche);
-  txs.seedDecoy1 = (await waitTx(vault.depositShieldedDirect(decoy1, { value: tranche }), "Seed Anonymity Decoy #1")).hash;
-  txs.seedDecoy2 = (await waitTx(vault.depositShieldedDirect(decoy2, { value: tranche }), "Seed Anonymity Decoy #2")).hash;
-  stateTree.insert(decoy1);
-  stateTree.insert(decoy2);
-  aspTree.insert(decoy1);
-  aspTree.insert(decoy2);
+  // Pre-seed 2 clean decoy preCommitments — ZeroLineVault v3.0 binds msg.value + domain ON-CHAIN!
+  const decoyPre1 = hash2(1010101n, 2020202n);
+  const decoyPre2 = hash2(3030303n, 4040404n);
+  const decoyLeaf1 = hash3(decoyPre1, tranche, domain);
+  const decoyLeaf2 = hash3(decoyPre2, tranche, domain);
+  txs.seedDecoy1 = (await waitTx(vault.depositShieldedDirect(decoyPre1, { value: tranche }), "Seed Anonymity Decoy #1")).hash;
+  txs.seedDecoy2 = (await waitTx(vault.depositShieldedDirect(decoyPre2, { value: tranche }), "Seed Anonymity Decoy #2")).hash;
+  stateTree.insert(decoyLeaf1);
+  stateTree.insert(decoyLeaf2);
+  aspTree.insert(decoyLeaf1);
+  aspTree.insert(decoyLeaf2);
 
   // Compile REAL Zcash P2SH OP_SHA256 + CLTV HTLC Script & 512B Shielded Memo
   const preimage = ethers.hexlify(ethers.randomBytes(32));
@@ -194,34 +197,36 @@ async function main() {
     network: "mainnet",
   });
 
-  const nullifier = BigInt("0x" + toHex(ethers.randomBytes(16)));
-  const secret = BigInt("0x" + toHex(ethers.randomBytes(16)));
-  const commitment = hash3(nullifier, secret, tranche);
+  // Full 248-bit (31-byte) BN254 scalar field entropy
+  const nullifier = BigInt("0x" + toHex(ethers.randomBytes(31)));
+  const secret = BigInt("0x" + toHex(ethers.randomBytes(31)));
+  const preCommitment = hash2(nullifier, secret);
+  const leaf = hash3(preCommitment, tranche, domain);
   const zcashMemo = encodeZeroLineShieldedMemo({
     bscChainId: 97,
     vaultAddress: vaultAddr,
     trancheWei: tranche.toString(),
-    commitmentHex: "0x" + commitment.toString(16).padStart(64, "0"),
+    commitmentHex: "0x" + leaf.toString(16).padStart(64, "0"),
     hashlockHex: hashlock,
     zecTimelockUnix: zecTimelock,
     bnbTimelockUnix: bnbTimelock,
   });
 
-  // Step A: Maker creates atomic HTLC lock against Zcash OP_SHA256 hashlock & blinded Poseidon commitment
+  // Step A: Maker creates atomic HTLC lock against Zcash OP_SHA256 hashlock & preCommitment (ZERO Maker ragequitTo!)
   const zcashScriptHashBytes32 = ethers.zeroPadValue(zcashHtlc.scriptHashHex, 32);
   txs.createAtomicLock = (
     await waitTx(
-      vault.createAtomicLock(hashlock, commitment, 3600, deployer.address, zcashScriptHashBytes32, { value: tranche }),
-      "Maker createAtomicLock (0.002 tBNB, Maker-Blind)"
+      vault.createAtomicLock(hashlock, preCommitment, 3600, zcashScriptHashBytes32, { value: tranche }),
+      "Maker createAtomicLock v3.0 (0.002 tBNB, On-Chain Leaf Binding)"
     )
   ).hash;
 
-  // Step B: Settle atomic preimage -> EVM sha256(0x02) verifies & inserts leaf into on-chain Poseidon Merkle tree!
+  // Step B: Settle atomic preimage -> EVM sha256(0x02) verifies & inserts on-chain-bound leaf into Depth-12 tree!
   txs.settleAtomicToPool = (
-    await waitTx(vault.settleAtomicToPool(1, preimage), "settleAtomicToPool (EVM sha256 0x02 -> Merkle Tree)")
+    await waitTx(vault.settleAtomicToPool(1, preimage), "settleAtomicToPool (EVM sha256 0x02 -> Depth-12 Merkle Tree)")
   ).hash;
-  stateTree.insert(commitment);
-  aspTree.insert(commitment);
+  stateTree.insert(leaf);
+  aspTree.insert(leaf);
 
   const onChainRoot = await vault.getLatestStateRoot();
   if (onChainRoot !== stateTree.getRoot()) {
@@ -239,7 +244,7 @@ async function main() {
   const relayerFee = ethers.parseEther("0.0001");
   const stateProof = stateTree.getProof(2);
   const aspProof = aspTree.getProof(2);
-  const nullifierHash = hash2(nullifier, 1n);
+  const nullifierHash = hash2(nullifier, domain);
 
   const tProve0 = Date.now();
   const { proof } = await snarkjs.groth16.fullProve(
@@ -251,6 +256,8 @@ async function main() {
       relayer: BigInt(deployer.address).toString(),
       fee: relayerFee.toString(),
       denomination: tranche.toString(),
+      domain: domain.toString(),
+      requireAsp: 1,
       nullifier: nullifier.toString(),
       secret: secret.toString(),
       statePathElements: stateProof.pathElements.map((x) => x.toString()),
@@ -331,7 +338,9 @@ async function main() {
       zcashRedeemScriptAsm: zcashHtlc.asm,
       zcashMemoBytes: zcashMemo.usedBytes,
       hashlock,
-      commitment: commitment.toString(),
+      domain: domain.toString(),
+      preCommitment: preCommitment.toString(),
+      commitment: leaf.toString(),
       nullifierHash: nullifierHash.toString(),
       stateRoot: stateProof.root.toString(),
       aspRoot: aspProof.root.toString(),

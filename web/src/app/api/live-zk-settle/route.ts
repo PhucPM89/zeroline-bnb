@@ -7,8 +7,8 @@ import { buildZcashHtlcP2sh, encodeZeroLineShieldedMemo, sha256Bytes, toHex } fr
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const TREE_LEVELS = 10;
-const DEPLOY_BLOCK = 148875220; // Block just before ZeroLineVault v2.0 deployment on BSC Testnet
+const TREE_LEVELS = ZEROLINE_CONFIG.treeLevels;
+const DEPLOY_BLOCK = 149021800; // Exact block just before ZeroLineVault v3.0 deployment on BSC Testnet
 
 let lastRunMs = 0;
 
@@ -86,7 +86,7 @@ async function fetchOrderedLeaves(provider: ethers.JsonRpcProvider, vault: ether
           if (!parsed) continue;
           entries.push({
             idx: Number(parsed.args.leafIndex),
-            leaf: BigInt(parsed.args.commitment),
+            leaf: BigInt(parsed.args.leaf),
           });
         }
       }
@@ -168,44 +168,65 @@ export async function POST(req: NextRequest) {
       network: "mainnet",
     });
 
-    const nullifier = BigInt("0x" + toHex(ethers.randomBytes(16)));
-    const secret = BigInt("0x" + toHex(ethers.randomBytes(16)));
-    const commitment = hash3(nullifier, secret, tranche);
+    const domain = BigInt(ZEROLINE_CONFIG.domain);
+    const nullifier = BigInt("0x" + toHex(ethers.randomBytes(31)));
+    const secret = BigInt("0x" + toHex(ethers.randomBytes(31)));
+    const preCommitment = hash2(nullifier, secret);
+    const leaf = hash3(preCommitment, tranche, domain);
     const zcashMemo = encodeZeroLineShieldedMemo({
       bscChainId: 97,
       vaultAddress: ZEROLINE_CONFIG.contracts.zeroLineVault,
       trancheWei: tranche.toString(),
-      commitmentHex: "0x" + commitment.toString(16).padStart(64, "0"),
+      commitmentHex: "0x" + leaf.toString(16).padStart(64, "0"),
       hashlockHex: hashlock,
       zecTimelockUnix: zecTimelock,
       bnbTimelockUnix: bnbTimelock,
     });
 
-    const lockId = Number(await vault.nextLockId());
     const scriptHashBytes32 = ethers.zeroPadValue(zcashHtlc.scriptHashHex, 32);
+    const iface = new ethers.Interface(VAULT_ABI);
 
-    // 1. Maker creates Maker-Blind Atomic Lock (NO plaintext recipient!)
-    const txLock = await vault.createAtomicLock(hashlock, commitment, 3600, relayerWallet.address, scriptHashBytes32, {
+    // 1. Maker creates Maker-Blind Atomic Lock v3.0 (On-chain leaf binding, ZERO Maker ragequitTo!)
+    const txLock = await vault.createAtomicLock(hashlock, preCommitment, 3600, scriptHashBytes32, {
       value: tranche,
     });
-    await txLock.wait();
+    const rcptLock = await txLock.wait();
+    let lockId = 0;
+    for (const log of rcptLock?.logs ?? []) {
+      try {
+        const p = iface.parseLog(log);
+        if (p?.name === "AtomicLockCreated") {
+          lockId = Number(p.args.lockId);
+          break;
+        }
+      } catch {}
+    }
+    if (!lockId) throw new Error("Failed to parse lockId from AtomicLockCreated receipt");
 
-    // 2. Settle preimage via EVM sha256(0x02) -> inserts blinded Poseidon leaf into on-chain tree
+    // 2. Settle preimage via EVM sha256(0x02) -> inserts on-chain-bound leaf into Depth-12 tree
     const txSettle = await vault.settleAtomicToPool(lockId, preimage);
-    await txSettle.wait();
-
-    const newLeafIndex = stateTree.leaves.length;
-    stateTree.insert(commitment);
-    aspTree.insert(commitment);
+    const rcptSettle = await txSettle.wait();
+    let newLeafIndex = stateTree.leaves.length;
+    for (const log of rcptSettle?.logs ?? []) {
+      try {
+        const p = iface.parseLog(log);
+        if (p?.name === "AtomicSettledToPool") {
+          newLeafIndex = Number(p.args.leafIndex);
+          break;
+        }
+      } catch {}
+    }
+    stateTree.insert(leaf);
+    aspTree.insert(leaf);
 
     // 3. ASP publishes updated clean Association Set root
-    const txAsp = await vault.publishAspRoot(aspTree.getRoot(), `ipfs://zeroline-asp-leaf-${newLeafIndex}`);
+    const txAsp = await vault.publishAspRoot(aspTree.getRoot(), `ipfs://zeroline-asp-v3-leaf-${newLeafIndex}`);
     await txAsp.wait();
 
-    // 4. Generate REAL Dual-Root Groth16 ZK-SNARK proof (BN254)
+    // 4. Generate REAL Dual-Root Groth16 ZK-SNARK proof (Depth-12, 9 public signals)
     const stateProof = stateTree.getProof(newLeafIndex);
     const aspProof = aspTree.getProof(newLeafIndex);
-    const nullifierHash = hash2(nullifier, 1n);
+    const nullifierHash = hash2(nullifier, domain);
 
     const wasmPath = path.join(process.cwd(), "public/zk/ZeroLineWithdraw.wasm");
     const zkeyPath = path.join(process.cwd(), "public/zk/ZeroLineWithdraw_final.zkey");
@@ -220,6 +241,8 @@ export async function POST(req: NextRequest) {
         relayer: BigInt(relayerWallet.address).toString(),
         fee: relayerFee.toString(),
         denomination: tranche.toString(),
+        domain: domain.toString(),
+        requireAsp: 1,
         nullifier: nullifier.toString(),
         secret: secret.toString(),
         statePathElements: stateProof.pathElements.map((x) => x.toString()),

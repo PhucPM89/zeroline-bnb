@@ -32,23 +32,26 @@ export default function BrowserGroth16Prover() {
         import("snarkjs"),
       ]);
 
-      const rand128 = () => {
-        const b = new Uint8Array(16);
+      const rand248 = () => {
+        const b = new Uint8Array(31);
         crypto.getRandomValues(b);
         return BigInt("0x" + Array.from(b, (x) => x.toString(16).padStart(2, "0")).join(""));
       };
 
-      const nullifier = rand128();
-      const secret = rand128();
+      const nullifier = rand248();
+      const secret = rand248();
       const tranche = 2_000_000_000_000_000n; // 0.002 tBNB
       const fee = 100_000_000_000_000n;
-      const recipient = "0x28C48613CFb3c208cEdEB2BE54D9dD33eE52F6cD";
+      const recipient = "0x18E84922f693e51207280eE351788dD2264CFCc7";
       const relayer = "0xC98302d93a5F851bC31aFC75877432774B9938fF";
+      const domain = BigInt(ZEROLINE_CONFIG.domain);
 
-      const leaf = poseidon3([nullifier, secret, tranche]);
-      const nullifierHash = poseidon2([nullifier, 1n]);
+      // ZeroLine v3.0 On-Chain Leaf Binding: leaf = Poseidon3(Poseidon2(nullifier, secret), tranche, domain)
+      const preCommitment = poseidon2([nullifier, secret]);
+      const leaf = poseidon3([preCommitment, tranche, domain]);
+      const nullifierHash = poseidon2([nullifier, domain]);
 
-      const levels = 10;
+      const levels = ZEROLINE_CONFIG.treeLevels;
       const zeros: bigint[] = [];
       let cur = 0n;
       for (let i = 0; i < levels; i++) {
@@ -60,7 +63,7 @@ export default function BrowserGroth16Prover() {
         root = poseidon2([root, zeros[i]]);
       }
 
-      setStage("Running real BN254 Groth16 WASM prover locally in your browser (~3s)…");
+      setStage("Running real BN254 Groth16 Depth-12 WASM prover locally in your browser (~2s)…");
       const t0 = performance.now();
       const { proof, publicSignals } = await snarkjs.groth16.fullProve(
         {
@@ -71,6 +74,8 @@ export default function BrowserGroth16Prover() {
           relayer: BigInt(relayer).toString(),
           fee: fee.toString(),
           denomination: tranche.toString(),
+          domain: domain.toString(),
+          requireAsp: 1,
           nullifier: nullifier.toString(),
           secret: secret.toString(),
           statePathElements: zeros.map((x) => x.toString()),

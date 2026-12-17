@@ -5,15 +5,41 @@ import { ZEROLINE_CONFIG } from "@/lib/zeroline";
 export const dynamic = "force-dynamic";
 
 const VERIFIER_ABI = [
-  "function verifyProof(uint256[2] _pA, uint256[2][2] _pB, uint256[2] _pC, uint256[7] _pubSignals) view returns (bool)",
+  "function verifyProof(uint256[2] _pA, uint256[2][2] _pB, uint256[2] _pC, uint256[9] _pubSignals) view returns (bool)",
 ];
+
+function isNumericStr(v: unknown): v is string {
+  return typeof v === "string" && /^\d+$/.test(v);
+}
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { pA, pB, pC, pubSignals, hijackRecipient } = body || {};
-    if (!Array.isArray(pA) || !Array.isArray(pB) || !Array.isArray(pC) || !Array.isArray(pubSignals) || pubSignals.length !== 7) {
-      return NextResponse.json({ ok: false, error: "Invalid Groth16 proof payload." }, { status: 400 });
+    const validShapes =
+      Array.isArray(pA) &&
+      pA.length === 2 &&
+      pA.every(isNumericStr) &&
+      Array.isArray(pB) &&
+      pB.length === 2 &&
+      Array.isArray(pB[0]) &&
+      pB[0].length === 2 &&
+      pB[0].every(isNumericStr) &&
+      Array.isArray(pB[1]) &&
+      pB[1].length === 2 &&
+      pB[1].every(isNumericStr) &&
+      Array.isArray(pC) &&
+      pC.length === 2 &&
+      pC.every(isNumericStr) &&
+      Array.isArray(pubSignals) &&
+      pubSignals.length === 9 &&
+      pubSignals.every(isNumericStr);
+
+    if (!validShapes) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid Groth16 proof payload (expected 9 public signals and numeric tuples)." },
+        { status: 400 }
+      );
     }
 
     const provider = new ethers.JsonRpcProvider(ZEROLINE_CONFIG.rpcUrl);

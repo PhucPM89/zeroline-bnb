@@ -83,6 +83,9 @@ export function buildZcashHtlcP2sh(params: {
   const refundPkh = fromHex(params.refundPubKeyHashHex);
   if (hashlock.length !== 32) throw new Error("hashlock must be 32 bytes");
   if (makerPkh.length !== 20 || refundPkh.length !== 20) throw new Error("pubKeyHash must be 20 bytes");
+  if (!Number.isInteger(params.locktimeUnix) || params.locktimeUnix < 500_000_000) {
+    throw new Error("locktimeUnix must be a Unix timestamp >= 500_000_000 (not block height)");
+  }
 
   const lockBytes = encodeScriptNum(params.locktimeUnix);
   const script = new Uint8Array([
