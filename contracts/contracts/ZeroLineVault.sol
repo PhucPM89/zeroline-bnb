@@ -22,11 +22,11 @@ interface IPoseidon3 {
 }
 
 /**
- * @title ZeroLineVault v3.1 (Round-2 Red-Team Hardened) — Compliant Maker-Blind ZK-HTLC Engine
+ * @title ZeroLineVault v3.3 (Round-4 Red-Team Hardened) — Compliant Maker-Blind ZK-HTLC Engine
  * @notice Connects Zcash Shielded Notes (`u1...` funded into Zcash P2SH `OP_SHA256` + `OP_CLTV` HTLCs
  *         via NoirWallet `zcash-wallet-adapter`) to BNB Smart Chain.
  *
- * Red-Team Security Hardening (v3.1 — Kills Every Round-1 & Round-2 CRITICAL/HIGH Exploit):
+ * Red-Team Security Hardening (v3.3 — Kills Every Round-1..4 CRITICAL/HIGH Exploit):
  *   1. [CRITICAL-1 FIXED] On-Chain Denomination & Domain Leaf Binding:
  *      `leaf = Poseidon3(preCommitment, msg.value, domain)` is computed ON-CHAIN at deposit/lock time.
  *   2. [CRITICAL-2 FIXED] Depth-12 Tree (4,096 leaves) + 256-Root History + 2% Ragequit Anti-Spam Bond
@@ -278,7 +278,11 @@ contract ZeroLineVault is Ownable, ReentrancyGuard {
         if (lk.state != LockState.Active) revert LockNotActive();
         if (block.timestamp > lk.expiresAt) revert LockExpired();
         if (sha256(abi.encodePacked(preimage)) != lk.hashlock) revert InvalidPreimage();
-        if (leafExists[lk.leaf] || preCommitmentUsed[lk.preCommitment]) revert DuplicateCommitment();
+        // Round-4 CRIT-1 FIX: Check ONLY `leafExists[lk.leaf]` here (NOT `preCommitmentUsed[lk.preCommitment]`)!
+        // A malicious Maker front-running a 0.01 BNB lock with a cheap 0.002 BNB `depositShieldedDirect(preCommitment)`
+        // produces a different `leaf = Poseidon3(preCommitment, 0.002, domain)` and MUST NEVER brick settling
+        // the pre-existing 0.01 BNB lock (which would leak `preimage` and steal the User's ZEC).
+        if (leafExists[lk.leaf]) revert DuplicateCommitment();
 
         // Round-2 CRIT-1 FIX: NEVER revert on `hashlockUsed[lk.hashlock]` inside `settleAtomicToPool`!
         // `lk.state != LockState.Active` prevents double-settling this lock, while keeping any pre-existing

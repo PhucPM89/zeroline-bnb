@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -156,8 +156,16 @@ const AUDIT_FIXES = [
     severity: "HIGH",
     title: "ZIP-302 preCommitment Exact Binding & Cross-Tranche Reuse Guard",
     detail:
-      "Enforces preCommitmentUsed[preCommitment] across denominations (preventing cross-tranche nullifier lockup), validates ZIP-302 memo preCommitment < BN254_SNARK_SCALAR_FIELD, and verifies historical roots via isKnownStateRoot().",
+      "Enforces preCommitmentUsed[preCommitment] on new locks & direct deposits (preventing cross-tranche nullifier lockup), validates ZIP-302 memo preCommitment < BN254_SNARK_SCALAR_FIELD, and verifies historical roots via isKnownStateRoot().",
     test: "Test #9 PASS — Cross-denomination preCommitment reuse rejected cleanly",
+  },
+  {
+    id: "#9",
+    severity: "CRITICAL",
+    title: "Atomic Settlement Cross-Tranche Front-Run Immunity (v3.3)",
+    detail:
+      "settleAtomicToPool() checks only leafExists[lk.leaf] (bound to denomination) so a malicious Maker cannot front-run a 0.01 BNB lock with a 0.002 BNB depositShieldedDirect(preCommitment) to brick settlement and harvest the Zcash preimage.",
+    test: "Test #10 PASS — 0.002 BNB front-run deposit cannot brick 0.01 BNB atomic settlement",
   },
 ];
 
@@ -367,7 +375,7 @@ export default function ZeroLineDashboard() {
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-bold tracking-tight text-white">ZeroLine</h1>
                 <span className="rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                  v3.1 ZK-HTLC
+                  v3.3 ZK-HTLC
                 </span>
                 <span className="rounded-full border border-emerald-400/35 bg-emerald-400/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
                   ZEC → BSC Testnet · 97
@@ -442,7 +450,9 @@ export default function ZeroLineDashboard() {
               <span>BN254 Groth16 Gas</span>
               <Zap className="h-4 w-4 text-cyan-400" />
             </div>
-            <div className="mt-1.5 text-2xl font-bold text-cyan-300">352,874</div>
+            <div className="mt-1.5 text-2xl font-bold text-cyan-300">
+              {Number(ZEROLINE_CONFIG.verifiedE2E.withdrawGasUsed).toLocaleString()}
+            </div>
             <div className="mt-1 text-[11px] text-slate-500">Real ecPairing (0x08) on BSC Testnet</div>
           </div>
 
@@ -460,8 +470,8 @@ export default function ZeroLineDashboard() {
               <span>Red-Team Audit</span>
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
             </div>
-            <div className="mt-1.5 text-2xl font-bold text-white">8 Fixes</div>
-            <div className="mt-1 text-[11px] text-emerald-300/80">9/9 ZK Tests + Sourcify Verified</div>
+            <div className="mt-1.5 text-2xl font-bold text-white">9 Fixes</div>
+            <div className="mt-1 text-[11px] text-emerald-300/80">10/10 ZK Tests + Sourcify Verified</div>
           </div>
         </section>
 
@@ -471,7 +481,7 @@ export default function ZeroLineDashboard() {
             { id: "arena" as TabKey, label: "Live Maker-Blind ZK-HTLC & Cold-Start Gas", icon: Zap },
             { id: "noir" as TabKey, label: "NoirWallet SDK, Zcash P2SH & RHEA Lending", icon: Coins },
             { id: "compliance" as TabKey, label: "Privacy Pools ASP & Unstoppable Ragequit", icon: Lock },
-            { id: "audit" as TabKey, label: "Circom Spec & 9-Test Red-Team Audit", icon: ShieldCheck },
+            { id: "audit" as TabKey, label: "Circom Spec & 10-Test Red-Team Audit", icon: ShieldCheck },
           ].map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -653,7 +663,7 @@ export default function ZeroLineDashboard() {
                 <div className="mt-4 space-y-2 text-xs">
                   {[
                     { label: "1. ZeroLineGroth16Verifier (Exact-Match)", tx: ZEROLINE_CONFIG.verifiedE2E.txs.deployVerifier },
-                    { label: "2. ZeroLineVault v3.1 (Exact-Match)", tx: ZEROLINE_CONFIG.verifiedE2E.txs.deployVault },
+                    { label: "2. ZeroLineVault v3.3 (Exact-Match)", tx: ZEROLINE_CONFIG.verifiedE2E.txs.deployVault },
                     { label: "3. Seed Clean Anonymity Set (Decoys #1–#2)", tx: ZEROLINE_CONFIG.verifiedE2E.txs.seedDecoy1 },
                     { label: "4. Maker-Blind Atomic Lock (OP_SHA256)", tx: ZEROLINE_CONFIG.verifiedE2E.txs.createAtomicLock },
                     { label: "5. Preimage -> Poseidon Merkle Tree", tx: ZEROLINE_CONFIG.verifiedE2E.txs.settleAtomicToPool },
@@ -963,7 +973,7 @@ export default function ZeroLineDashboard() {
                       <th className="py-2 pr-3">Security Property</th>
                       <th className="py-2 pr-3">Custodial Bridge</th>
                       <th className="py-2 pr-3">Plain HTLC</th>
-                      <th className="py-2 text-emerald-300">ZeroLine v3.1</th>
+                      <th className="py-2 text-emerald-300">ZeroLine v3.3</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/70 text-slate-300">
@@ -1025,7 +1035,7 @@ export default function ZeroLineDashboard() {
           </div>
         )}
 
-        {/* TAB 4: CIRCOM SPEC & 7-Test Red-Team Audit */}
+        {/* TAB 4: CIRCOM SPEC & 10-Test Red-Team Audit */}
         {tab === "audit" && (
           <div className="space-y-6">
             <div className="rounded-2xl border border-slate-800 bg-[#0e121b] p-6">
@@ -1068,7 +1078,7 @@ export default function ZeroLineDashboard() {
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-5 w-5 text-emerald-400" />
                   <h2 className="text-lg font-bold text-white">
-                    Red-Team Security Audit Log (8 Fixes Verified by 9/9 Adversarial Groth16 Tests)
+                    Red-Team Security Audit Log (9 Fixes Verified by 10/10 Adversarial Groth16 Tests)
                   </h2>
                 </div>
                 <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">

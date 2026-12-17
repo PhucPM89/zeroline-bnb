@@ -54,7 +54,7 @@ export default function NoirWalletPanel({
       const bal = await noir.getBalance();
       let derivedSig = "";
       try {
-        const sig: unknown = await noir.signMessage("ZeroLine v3.1 — Authorize Shielded ZEC -> BNB Settlement", {
+        const sig: unknown = await noir.signMessage("ZeroLine v3.3 — Authorize Shielded ZEC -> BNB Settlement", {
           signingMode: "derived",
         });
         derivedSig = typeof sig === "string" ? sig.slice(0, 26) + "…" : JSON.stringify(sig).slice(0, 36) + "…";

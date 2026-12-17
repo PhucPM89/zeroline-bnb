@@ -19,7 +19,7 @@ const VAULT_ABI = [
 ];
 
 async function main() {
-  console.log("=== ZeroLine v2.0 — Independent Zero-Key BSC Testnet Auditor ===");
+  console.log("=== ZeroLine v3.3 — Independent Zero-Key BSC Testnet Auditor ===");
   const net = await provider.getNetwork();
   console.log("Chain ID:", net.chainId.toString());
 

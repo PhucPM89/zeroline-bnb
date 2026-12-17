@@ -422,4 +422,20 @@ describe("ZeroLineVault v3.0 — Red-Team Hardened ZK-HTLC & Privacy Pools Suite
       vault.connect(maker).depositShieldedDirect(sharedPre, { value: TRANCHE_LARGE })
     ).to.be.revertedWithCustomError(vault, "DuplicateCommitment");
   });
+
+  it("10. [ROUND-4 CRIT-1 KILLED] Malicious Maker front-running a 0.01 BNB lock with a cheap 0.002 BNB deposit CANNOT brick settleAtomicToPool!", async function () {
+    const { vault, maker, attacker, hash2 } = await deployFixture();
+    const preimage = ethers.hexlify(ethers.randomBytes(32));
+    const hashlock = ethers.sha256(preimage);
+    const victimPre = hash2(77777n, 88888n);
+
+    // 1. Maker creates a 0.01 tBNB Atomic Lock for User's ZEC swap
+    await vault.connect(maker).createAtomicLock(hashlock, victimPre, 3600, ethers.ZeroHash, { value: TRANCHE_LARGE });
+
+    // 2. Malicious Maker sees User's preimage in mempool and front-runs with a cheap 0.002 tBNB direct deposit
+    await vault.connect(attacker).depositShieldedDirect(victimPre, { value: TRANCHE_SMALL });
+
+    // 3. User's settleAtomicToPool(1, preimage) MUST STILL SUCCEED so Maker cannot steal ZEC!
+    await expect(vault.connect(maker).settleAtomicToPool(1, preimage)).to.emit(vault, "AtomicSettledToPool");
+  });
 });

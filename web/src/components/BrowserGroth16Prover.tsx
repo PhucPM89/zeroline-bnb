@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useState } from "react";
 import { CheckCircle2, Cpu, Lock, RefreshCw, ShieldCheck } from "lucide-react";

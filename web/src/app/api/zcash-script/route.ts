@@ -78,8 +78,8 @@ export async function POST(req: NextRequest) {
       ok: true,
       previewOnly,
       fundingWarning: previewOnly
-        ? "PREVIEW SCRIPT ONLY — supply real client-generated hashlockHex & NoirWallet pubKeyHashes before funding ZEC!"
-        : "Client-owned hashlock & wallet pubKeyHashes bound cleanly.",
+        ? "PREVIEW SCRIPT ONLY — supply real client-generated hashlockHex, preCommitmentHex & NoirWallet pubKeyHashes before funding ZEC!"
+        : "Client-owned hashlock, preCommitment & wallet pubKeyHashes bound cleanly.",
       preimagePreview: previewOnly
         ? "N/A (preview hashlock only — supply client hashlockHex for live swaps)"
         : "Client-held secret (never sent to server)",
