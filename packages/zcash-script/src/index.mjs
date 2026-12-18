@@ -15,6 +15,7 @@ export const OP = {
   OP_ENDIF: 0x68,
   OP_DROP: 0x75,
   OP_DUP: 0x76,
+  OP_SIZE: 0x82,
   OP_EQUAL: 0x87,
   OP_EQUALVERIFY: 0x88,
   OP_SHA256: 0xa8,
@@ -112,6 +113,7 @@ export function base58CheckDecode(addr) {
  * Compiles a real Zcash P2SH Atomic HTLC RedeemScript (compatible with EVM sha256 0x02 precompile):
  *
  *   OP_IF
+ *     OP_SIZE 32 OP_EQUALVERIFY
  *     OP_SHA256 <32-byte hashlock> OP_EQUALVERIFY
  *     OP_DUP OP_HASH160 <20-byte makerPubKeyHash>
  *   OP_ELSE
@@ -120,8 +122,11 @@ export function base58CheckDecode(addr) {
  *   OP_ENDIF
  *   OP_EQUALVERIFY OP_CHECKSIG
  *
- * Funded directly from NoirWallet Shielded Balance (`fundingSource: 'shielded'`), so the sender's
- * Zcash source address remains 100% shielded inside Orchard/Sapling!
+ * Two-Output Shielded Zcash Transaction Pattern (ZIP-302 Compliant):
+ *   - Output 1 (Principal): Shielded spend (`fundingSource: 'shielded'`) -> transparent `t3...`/`t2...` P2SH HTLC
+ *     (sender's Zcash Orchard/Sapling address stays 100% shielded).
+ *   - Output 2 (ZIP-302 Memo): Companion shielded Sapling/Orchard output to Maker's/user's `u1...` Unified Shielded
+ *     Address carrying the 512-byte encrypted ZIP-302 memo (transparent P2SH outputs cannot carry ZIP-302 memos).
  */
 export function buildZcashHtlcP2sh({
   hashlockHex,
@@ -143,6 +148,10 @@ export function buildZcashHtlcP2sh({
 
   const script = new Uint8Array([
     OP.OP_IF,
+    OP.OP_SIZE,
+    0x01,
+    0x20,
+    OP.OP_EQUALVERIFY,
     OP.OP_SHA256,
     0x20,
     ...hashlock,
@@ -176,6 +185,7 @@ export function buildZcashHtlcP2sh({
 
   const asm = [
     "OP_IF",
+    "OP_SIZE 32 OP_EQUALVERIFY",
     `OP_SHA256 ${toHex(hashlock)} OP_EQUALVERIFY`,
     `OP_DUP OP_HASH160 ${toHex(makerPkh)}`,
     "OP_ELSE",

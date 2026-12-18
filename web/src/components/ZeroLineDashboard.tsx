@@ -62,6 +62,7 @@ interface LiveSettleResult {
   zcashP2shAddress?: string;
   zcashRedeemScriptAsm?: string;
   zcashMemoBytes?: number;
+  hashlock?: string;
   nullifierHash?: string;
   steps?: Array<{ step: string; txHash: string; url: string; detail: string }>;
   error?: string;
@@ -213,11 +214,6 @@ export default function ZeroLineDashboard() {
     zkRagequitVerifiedOnChain?: boolean;
     nullifierBurnedOnChain?: boolean;
     principalRecoveredTbnb?: string;
-    depositTx?: string;
-    depositUrl?: string;
-    ragequitTx?: string;
-    ragequitUrl?: string;
-    ragequitGasUsed?: string;
     verdict?: string;
     error?: string;
   } | null>(null);
@@ -332,25 +328,27 @@ export default function ZeroLineDashboard() {
   };
 
   const handleExportComplianceReceipt = () => {
+    const useLive = Boolean(zkRes?.ok && zkRes.hashlock && zkRes.steps && zkRes.steps.length >= 4);
     const receipt = {
-      schema: "zeroline.compliance-receipt.v2",
+      schema: "zeroline.compliance-receipt.v3.5",
       generatedAt: new Date().toISOString(),
       network: "BNB Smart Chain Testnet (Chain ID 97)",
       zeroLineVault: ZEROLINE_CONFIG.contracts.zeroLineVault,
       groth16Verifier: ZEROLINE_CONFIG.contracts.groth16Verifier,
       zcashFundingEvidence: {
-        p2shAddress: zkRes?.zcashP2shAddress || ZEROLINE_CONFIG.verifiedE2E.zcashP2shAddress,
-        redeemScriptAsm: zkRes?.zcashRedeemScriptAsm || ZEROLINE_CONFIG.verifiedE2E.zcashRedeemScriptAsm,
-        hashlockSha256: ZEROLINE_CONFIG.verifiedE2E.hashlock,
-        fundingSource: "shielded (Orchard/Sapling u1... via NoirWallet)",
+        p2shAddress: useLive ? zkRes?.zcashP2shAddress : ZEROLINE_CONFIG.verifiedE2E.zcashP2shAddress,
+        redeemScriptAsm: useLive ? zkRes?.zcashRedeemScriptAsm : ZEROLINE_CONFIG.verifiedE2E.zcashRedeemScriptAsm,
+        hashlockSha256: useLive ? zkRes?.hashlock : ZEROLINE_CONFIG.verifiedE2E.hashlock,
+        fundingPattern:
+          "Two-Output Shielded Zcash TX: Output 1 shielded->P2SH HTLC; Output 2 companion u1... shielded note carrying 512B ZIP-302 memo",
         ufvkVerificationNote: "Holder shares Zcash Unified Full Viewing Key (UFVK) selectively with auditor",
       },
       bscSettlementEvidence: {
         stateRoot: state?.stateRoot,
         aspProofOfInnocenceRoot: state?.aspRoot,
-        atomicSettleTx: ZEROLINE_CONFIG.verifiedE2E.txs.settleAtomicToPool,
-        aspPublishTx: ZEROLINE_CONFIG.verifiedE2E.txs.publishAspRoot,
-        groth16WithdrawTx: ZEROLINE_CONFIG.verifiedE2E.txs.withdrawShielded,
+        atomicSettleTx: useLive ? zkRes?.steps?.[1]?.txHash : ZEROLINE_CONFIG.verifiedE2E.txs.settleAtomicToPool,
+        aspPublishTx: useLive ? zkRes?.steps?.[2]?.txHash : ZEROLINE_CONFIG.verifiedE2E.txs.publishAspRoot,
+        groth16WithdrawTx: useLive ? zkRes?.steps?.[3]?.txHash : ZEROLINE_CONFIG.verifiedE2E.txs.withdrawShielded,
       },
     };
     const blob = new Blob([JSON.stringify(receipt, null, 2)], { type: "application/json" });
@@ -550,9 +548,10 @@ export default function ZeroLineDashboard() {
                   <Zap className="h-6 w-6 text-emerald-400" />
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-                  Leave blank to auto-generate a brand-new 0-history BSC wallet (or paste <strong>YOUR OWN BSC Testnet address</strong>{" "}
-                  to receive real <code className="text-emerald-300">0.0019 tBNB</code> Cold-Start Gas verified by a real BN254
-                  Groth16 ZK proof on Chain ID 97!):
+                  <strong>Custodial 1-Click Testnet Demo Relayer</strong> (for zero-knowledge-to-server local proving, use the{" "}
+                  <strong className="text-cyan-300">Browser WASM Prover</strong> card above). Leave blank to auto-generate a
+                  brand-new 0-history BSC wallet (or paste <strong>YOUR OWN BSC Testnet address</strong> to receive real{" "}
+                  <code className="text-emerald-300">0.0019 tBNB</code> Cold-Start Gas verified by BN254 Groth16 on Chain ID 97):
                 </p>
 
                 <form onSubmit={handleRunLiveZkSettle} className="mt-4 space-y-3">
@@ -738,9 +737,10 @@ export default function ZeroLineDashboard() {
                   </div>
                 </div>
                 <p className="mt-1.5 text-xs text-slate-400">
-                  Compiles a real Zcash consensus-valid P2SH HTLC redeemScript funded directly from NoirWallet&apos;s{" "}
-                  <code className="text-amber-300">fundingSource: &apos;shielded&apos;</code> balance (zero sender address
-                  exposed on Zcash!), enforcing asymmetric timelock <code className="text-emerald-300">T_ZEC = 2 × T_BNB</code>.
+                  Compiles a real Zcash consensus-valid P2SH HTLC redeemScript (<code className="text-cyan-300">OP_SIZE 32 OP_EQUALVERIFY OP_SHA256</code>)
+                  using a <strong>ZIP-302-compliant Two-Output Shielded TX</strong>: Output 1 funds the P2SH HTLC from NoirWallet&apos;s{" "}
+                  <code className="text-amber-300">fundingSource: &apos;shielded&apos;</code> pool (zero sender exposure), while Output 2 sends a companion{" "}
+                  <code className="text-emerald-300">u1…</code> shielded note carrying the 512-byte encrypted ZIP-302 memo.
                 </p>
 
                 <button
@@ -837,10 +837,10 @@ export default function ZeroLineDashboard() {
                 </div>
 
                 <div className="mt-4 rounded-xl border border-slate-800 bg-[#07090e] p-3.5 font-mono text-[11px] text-slate-300 space-y-1.5">
-                  <div className="text-cyan-300 font-semibold">Official NoirWallet SDK Integration Paths Active:</div>
-                  <div>• createNoirCrossChainLendingBridge(noir) — Shielded ZEC MCA collateral</div>
-                  <div>• createNoirSwapClient(&#123; baseUrl: &quot;https://api.rhea.finance&quot;, wallet: noir &#125;)</div>
-                  <div>• noir.signMessage(msg, &#123; signingMode: &quot;derived&quot; &#125;) — Unlinkable identity</div>
+                  <div className="text-cyan-300 font-semibold">NoirWallet SDK Preview &amp; Live LTV Estimator (Mainnet Extension Paths):</div>
+                  <div>• Active in Panel Above: NoirZcashWalletAdapter (connect / getBalance / derived signMessage)</div>
+                  <div>• Preview Subpath 1: @rhea-finance/zcash-wallet-adapter/lending (createNoirCrossChainLendingBridge)</div>
+                  <div>• Preview Subpath 2: @rhea-finance/zcash-wallet-adapter/aggregation (createNoirSwapClient)</div>
                 </div>
               </div>
             </div>
@@ -878,13 +878,14 @@ export default function ZeroLineDashboard() {
                 </div>
                 <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-3.5">
                   <div className="font-semibold text-emerald-300">
-                    Escape Hatch · Unstoppable Zero-Knowledge ragequitShielded() (requireAsp = 0)
+                    Escape Hatch · Unattested Censorship-Resistant ragequitShielded() (requireAsp = 0)
                   </div>
                   <p className="mt-1 text-slate-300">
-                    Even if an ASP censors or goes offline, the note owner can ALWAYS exit anonymously via a BN254 Groth16
-                    proof against <code className="text-white">stateRoot</code> with <code className="text-emerald-300">requireAsp = 0</code>{" "}
-                    (ZERO plaintext secret ever revealed on-chain, 2% anti-spam bond, burning{" "}
-                    <code className="text-white">nullifierHash</code> so funds can never be frozen AND never double-spent!).
+                    <code className="text-white">withdrawShielded()</code> (<code className="text-cyan-300">requireAsp = 1</code>) produces an on-chain{" "}
+                    <strong>Proof-of-Innocence</strong> receipt accepted by compliant protocols. If an ASP censors or goes offline,{" "}
+                    <code className="text-white">ragequitShielded()</code> (<code className="text-emerald-300">requireAsp = 0</code>) lets users recover 98%
+                    via ZK with zero plaintext secrets — emitting a distinct <strong>non-compliant / unattested</strong>{" "}
+                    <code className="text-amber-300">ShieldedZkRagequit</code> event (no ASP attestation; v4 binds origin-only refund).
                   </p>
                 </div>
               </div>
@@ -947,18 +948,6 @@ export default function ZeroLineDashboard() {
                         <div>
                           Simulated Payout: <span className="text-white">{ragequitRes.principalRecoveredTbnb}</span> · BSC ecPairing Staticcall:{" "}
                           <span className="text-emerald-400">{String(ragequitRes.zkRagequitVerifiedOnChain ?? true)}</span> (0 plaintext secrets · Read-only staticcall)
-                        </div>
-                        <div className="flex flex-wrap gap-3 pt-1">
-                          {ragequitRes.depositUrl && (
-                            <a href={ragequitRes.depositUrl} target="_blank" rel="noreferrer" className="text-amber-300 hover:underline">
-                              1. Censored Deposit TX ↗
-                            </a>
-                          )}
-                          {ragequitRes.ragequitUrl && (
-                            <a href={ragequitRes.ragequitUrl} target="_blank" rel="noreferrer" className="text-cyan-300 hover:underline">
-                              2. Unstoppable ragequitShielded TX ↗
-                            </a>
-                          )}
                         </div>
                       </>
                     ) : (

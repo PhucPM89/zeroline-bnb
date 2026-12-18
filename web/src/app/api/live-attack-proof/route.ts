@@ -16,7 +16,12 @@ let lastProveMs = 0;
 export async function POST(req: NextRequest) {
   let provider: ethers.JsonRpcProvider | null = null;
   try {
-    const body = await req.json();
+    let body: Record<string, unknown>;
+    try {
+      body = (await req.json()) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ ok: false, error: "Invalid JSON body." }, { status: 400 });
+    }
     const action = String(body?.action || "mev-hijack");
     // Round-6 LOW-1 FIX: Validate `action` BEFORE consuming global rate-limit cooldown!
     if (action !== "mev-hijack" && action !== "ragequit") {
@@ -179,8 +184,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: false, error: "Unknown action" }, { status: 400 });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+    const raw = err instanceof Error ? err.message : String(err);
+    const cleaned = raw.replace(/https?:\/\/[^\s"'`)]+/gi, "[rpc-endpoint]");
+    return NextResponse.json({ ok: false, error: cleaned.slice(0, 240) }, { status: 500 });
   } finally {
     if (provider) provider.destroy();
   }

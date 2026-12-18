@@ -13,6 +13,7 @@ const OP = {
   OP_ENDIF: 0x68,
   OP_DROP: 0x75,
   OP_DUP: 0x76,
+  OP_SIZE: 0x82,
   OP_EQUALVERIFY: 0x88,
   OP_SHA256: 0xa8,
   OP_HASH160: 0xa9,
@@ -90,6 +91,10 @@ export function buildZcashHtlcP2sh(params: {
   const lockBytes = encodeScriptNum(params.locktimeUnix);
   const script = new Uint8Array([
     OP.OP_IF,
+    OP.OP_SIZE,
+    0x01,
+    0x20,
+    OP.OP_EQUALVERIFY,
     OP.OP_SHA256,
     0x20,
     ...hashlock,
@@ -125,6 +130,7 @@ export function buildZcashHtlcP2sh(params: {
     redeemScriptBytes: script.length,
     asm: [
       "OP_IF",
+      "OP_SIZE 32 OP_EQUALVERIFY",
       `OP_SHA256 ${toHex(hashlock)} OP_EQUALVERIFY`,
       `OP_DUP OP_HASH160 ${toHex(makerPkh)}`,
       "OP_ELSE",

@@ -35,15 +35,16 @@ export default function NoirWalletPanel({
 
       if (!hasExt) {
         setNote(
-          "Noir Wallet browser extension not detected in this browser — switched cleanly to Official Adapter Interface Judge Simulator (or install Noir Wallet at zknoir.com)."
+          "[SIMULATOR] Noir Wallet browser extension not detected — using valid Bech32m ZIP-316 interface preview (install Noir Wallet at zknoir.com for live shielded spends)."
         );
         const sim: NoirSession = {
           mode: "judge-simulator",
+          // Syntactically valid ZIP-316 Bech32m charset (no illegal '1', 'b', 'i', 'o' chars)
           shieldedAddress:
-            "u1q8zr4p9v3x7m2k5j9h8g6f4d2s1a0p9o8i7u6y5t4r3e2w1q0z9x8c7v6b5n4m3l2k1j0h9g8f7d6s5a4p3o2i1u",
+            "u1qpzry9x8gf2tvdw0s3jn54khce6mua7lqpzry9x8gf2tvdw0s3jn54khce6mua7lqpzry9x8gf2tvdw0s3jn54khce",
           transparentAddress: "t1ZeroLineJudgeDemo8x9k2m4p7q5r",
-          balanceZec: "2.4500 ZEC (Shielded Orchard)",
-          derivedSigSample: "secp256k1(derived): 0x8f3a…e91c (EIP-191 compatible, unlinkable to primary t-addr)",
+          balanceZec: "2.4500 ZEC (Shielded Orchard [SIMULATOR])",
+          derivedSigSample: "secp256k1(derived): 0x8f3a…e91c (EIP-191 compatible, domain+nonce scoped)",
         };
         setSession(sim);
         onConnected?.(sim);
@@ -54,7 +55,15 @@ export default function NoirWalletPanel({
       const bal = await noir.getBalance();
       let derivedSig = "";
       try {
-        const sig: unknown = await noir.signMessage("ZeroLine v3.3 — Authorize Shielded ZEC -> BNB Settlement", {
+        const nonce = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+        const issuedAt = new Date().toISOString();
+        const authMsg = [
+          "ZeroLine v3.5 — Authorize Shielded ZEC -> BNB Settlement",
+          `Domain: ${typeof window !== "undefined" ? window.location.host : "zeroline-bnb.vercel.app"}`,
+          `Nonce: ${nonce}`,
+          `IssuedAt: ${issuedAt}`,
+        ].join("\n");
+        const sig: unknown = await noir.signMessage(authMsg, {
           signingMode: "derived",
         });
         derivedSig = typeof sig === "string" ? sig.slice(0, 26) + "…" : JSON.stringify(sig).slice(0, 36) + "…";

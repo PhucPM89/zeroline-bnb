@@ -26,7 +26,12 @@ function isUint256Str(v: unknown): v is string {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    let body: Record<string, unknown>;
+    try {
+      body = (await req.json()) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ ok: false, error: "Invalid JSON body." }, { status: 400 });
+    }
     const { pA, pB, pC, pubSignals, hijackRecipient } = body || {};
     const validShapes =
       Array.isArray(pA) &&
@@ -86,7 +91,8 @@ export async function POST(req: NextRequest) {
       provider.destroy();
     }
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+    const raw = err instanceof Error ? err.message : String(err);
+    const cleaned = raw.replace(/https?:\/\/[^\s"'`)]+/gi, "[rpc-endpoint]");
+    return NextResponse.json({ ok: false, error: cleaned.slice(0, 240) }, { status: 500 });
   }
 }

@@ -1,21 +1,22 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import { ethers } from "ethers";
 import { buildPoseidon, poseidonContract } from "circomlibjs";
 import * as snarkjs from "snarkjs";
 import { buildZcashHtlcP2sh, encodeZeroLineShieldedMemo, sha256Bytes, toHex } from "../../packages/zcash-script/src/index.mjs";
 
-// Reuse the funded BSC Testnet deployer key safely from .env (local gitignored)
-dotenv.config({ path: path.resolve("d:/Hackathon-BNB-Zec/contracts/.env") });
-if (!process.env.DEPLOYER_PRIVATE_KEY) {
-  dotenv.config({ path: path.resolve("d:/Hackathon-BNB-Zama/contracts/.env") });
-}
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "../..");
+
+// Load funded BSC Testnet deployer key safely from local gitignored .env
+dotenv.config({ path: path.join(REPO_ROOT, "contracts", ".env") });
 
 const RPC_URL = process.env.BSC_TESTNET_RPC || "https://data-seed-prebsc-1-s1.bnbchain.org:8545";
 const TREE_LEVELS = 12;
-const WASM_PATH = path.resolve("d:/Hackathon-BNB-Zec/circuits/build/ZeroLineWithdraw_js/ZeroLineWithdraw.wasm");
-const ZKEY_PATH = path.resolve("d:/Hackathon-BNB-Zec/circuits/build/ZeroLineWithdraw_final.zkey");
+const WASM_PATH = path.join(REPO_ROOT, "circuits", "build", "ZeroLineWithdraw_js", "ZeroLineWithdraw.wasm");
+const ZKEY_PATH = path.join(REPO_ROOT, "circuits", "build", "ZeroLineWithdraw_final.zkey");
 
 const TRANCHES = [
   ethers.parseEther("0.002"), // Cold-Start Gas Tranche (0.1 ZEC equivalent)
@@ -25,7 +26,7 @@ const TRANCHES = [
 
 function loadArtifact(file, name) {
   return JSON.parse(
-    fs.readFileSync(path.resolve(`d:/Hackathon-BNB-Zec/contracts/artifacts/contracts/${file}/${name}.json`), "utf8")
+    fs.readFileSync(path.join(REPO_ROOT, "contracts", "artifacts", "contracts", file, `${name}.json`), "utf8")
   );
 }
 
@@ -80,7 +81,7 @@ async function waitTx(txPromise, label) {
 }
 
 async function verifySourcify(address, contractIdentifier, contractName) {
-  const dir = path.resolve("d:/Hackathon-BNB-Zec/contracts/artifacts/build-info");
+  const dir = path.join(REPO_ROOT, "contracts", "artifacts", "build-info");
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json"));
   for (const f of files) {
     const bi = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
@@ -311,7 +312,7 @@ async function main() {
     "ZeroLineVault"
   );
 
-  const outDir = path.resolve("d:/Hackathon-BNB-Zec/deployments");
+  const outDir = path.join(REPO_ROOT, "deployments");
   fs.mkdirSync(outDir, { recursive: true });
   const manifest = {
     network: "bscTestnet",

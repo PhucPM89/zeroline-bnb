@@ -46,7 +46,7 @@ template MerkleTreeRoot(levels) {
 
 /**
  * @title ZeroLineWithdraw v3.0 (Red-Team Hardened Dual-Root + ZK Ragequit Groth16 Circuit)
- * @notice Cryptographic guarantees enforced in ONE BN254 Groth16 proof (Depth 16 = 65,536 leaves):
+ * @notice Cryptographic guarantees enforced in ONE BN254 Groth16 proof (Depth 12 = 4,096 leaves):
  *   1. On-Chain Denomination & Domain Binding (Kills Tranche Escalation Vault Drain):
  *        preCommitment = Poseidon2(nullifier, secret)
  *        leaf          = Poseidon3(preCommitment, denomination, domain)

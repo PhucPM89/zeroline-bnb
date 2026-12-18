@@ -86,19 +86,45 @@ interface SyncedLeafRecord {
   originAddress: string;
 }
 
+function sanitizeApiError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const cleaned = raw
+    .replace(/https?:\/\/[^\s"'`)]+/gi, "[rpc-endpoint]")
+    .replace(/[a-fA-F0-9]{64}/g, "[hex-redacted]");
+  return cleaned.length > 260 ? cleaned.slice(0, 260) + "…" : cleaned;
+}
+
+function isAllowedPostOrigin(req: NextRequest): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  const host = req.headers.get("host") || "";
+  try {
+    const parsed = new URL(origin);
+    if (parsed.host === host) return true;
+    if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") return true;
+    if (parsed.hostname === "zeroline-bnb.vercel.app" || parsed.hostname.endsWith(".vercel.app")) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 async function fetchOrderedLeaves(vault: ethers.Contract): Promise<SyncedLeafRecord[]> {
   const count = Number(await vault.nextLeafIndex());
   if (count === 0) return [];
   const iface = new ethers.Interface(VAULT_ABI);
   const tDirect = iface.getEvent("DirectShieldedDeposit")!.topicHash;
   const tAtomic = iface.getEvent("AtomicSettledToPool")!.topicHash;
+  const tLockCreated = iface.getEvent("AtomicLockCreated")!.topicHash;
 
   for (const rpc of LOG_RPCS) {
     const logProvider = new ethers.JsonRpcProvider(rpc, 97, { staticNetwork: true });
     try {
-      // Round-6 MED-2 FIX: Query getBlockNumber() on the SAME logProvider and scan BACKWARDS from latest!
+      // Round-6 MED-2 + Round-7 MED-4 FIX: Scan backwards including AtomicLockCreated so ASP screening
+      // checks BOTH direct depositors AND atomic lock makers!
       const latest = await logProvider.getBlockNumber();
-      const dedup = new Map<number, SyncedLeafRecord>();
+      const dedup = new Map<number, { leaf: bigint; originAddress: string; lockId?: string }>();
+      const lockMakerById = new Map<string, string>();
       const ranges: Array<[number, number]> = [];
       for (let to = latest; to >= DEPLOY_BLOCK; to -= 4000) {
         ranges.push([Math.max(DEPLOY_BLOCK, to - 3999), to]);
@@ -111,7 +137,7 @@ async function fetchOrderedLeaves(vault: ethers.Contract): Promise<SyncedLeafRec
               address: ZEROLINE_CONFIG.contracts.zeroLineVault,
               fromBlock,
               toBlock,
-              topics: [[tDirect, tAtomic]],
+              topics: [[tDirect, tAtomic, tLockCreated]],
             })
           )
         );
@@ -119,17 +145,29 @@ async function fetchOrderedLeaves(vault: ethers.Contract): Promise<SyncedLeafRec
           for (const log of logs) {
             const parsed = iface.parseLog(log);
             if (!parsed) continue;
-            const origin =
-              parsed.name === "DirectShieldedDeposit"
-                ? String(parsed.args.depositor || "").toLowerCase()
-                : "";
-            dedup.set(Number(parsed.args.leafIndex), {
-              leaf: BigInt(parsed.args.leaf),
-              originAddress: origin,
-            });
+            if (parsed.name === "AtomicLockCreated") {
+              lockMakerById.set(String(parsed.args.lockId), String(parsed.args.maker || "").toLowerCase());
+              continue;
+            }
+            if (parsed.name === "DirectShieldedDeposit") {
+              dedup.set(Number(parsed.args.leafIndex), {
+                leaf: BigInt(parsed.args.leaf),
+                originAddress: String(parsed.args.depositor || "").toLowerCase(),
+              });
+            } else if (parsed.name === "AtomicSettledToPool") {
+              const lid = String(parsed.args.lockId);
+              dedup.set(Number(parsed.args.leafIndex), {
+                leaf: BigInt(parsed.args.leaf),
+                originAddress: lockMakerById.get(lid) || "",
+                lockId: lid,
+              });
+            }
           }
         }
-        if (dedup.size >= count) break;
+        const allMakersResolved = Array.from(dedup.values()).every(
+          (r) => !r.lockId || lockMakerById.has(r.lockId)
+        );
+        if (dedup.size >= count && allMakersResolved) break;
       }
       if (dedup.size === count) {
         const ordered: SyncedLeafRecord[] = [];
@@ -140,7 +178,8 @@ async function fetchOrderedLeaves(vault: ethers.Contract): Promise<SyncedLeafRec
             contiguous = false;
             break;
           }
-          ordered.push(lv);
+          const resolvedOrigin = lv.originAddress || (lv.lockId ? lockMakerById.get(lv.lockId) || "" : "");
+          ordered.push({ leaf: lv.leaf, originAddress: resolvedOrigin });
         }
         if (contiguous) return ordered;
       }
@@ -157,6 +196,9 @@ export async function POST(req: NextRequest) {
   let acquiredLock = false;
   let provider: ethers.JsonRpcProvider | null = null;
   try {
+    if (!isAllowedPostOrigin(req)) {
+      return NextResponse.json({ ok: false, error: "Forbidden cross-origin request." }, { status: 403 });
+    }
     const rawKey = (process.env.RELAYER_PRIVATE_KEY || process.env.DEPLOYER_PRIVATE_KEY || "").trim();
     if (!rawKey) {
       return NextResponse.json({ ok: false, error: "Relayer key not configured on deployment." }, { status: 503 });
@@ -176,7 +218,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
+    let body: Record<string, unknown>;
+    try {
+      body = (await req.json()) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ ok: false, error: "Invalid JSON request body." }, { status: 400 });
+    }
     const recipientInput = String(body?.recipientAddress || "").trim();
     let freshWallet: { address: string; wasAutoGenerated: boolean } = { address: "", wasAutoGenerated: false };
     if (recipientInput) {
@@ -386,6 +433,7 @@ export async function POST(req: NextRequest) {
       zcashP2shAddress: zcashHtlc.p2shAddress,
       zcashRedeemScriptAsm: zcashHtlc.asm,
       zcashMemoBytes: zcashMemo.usedBytes,
+      hashlock,
       nullifierHash: nullifierHash.toString(),
       steps: [
         {
@@ -415,8 +463,7 @@ export async function POST(req: NextRequest) {
       ],
     });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+    return NextResponse.json({ ok: false, error: sanitizeApiError(err) }, { status: 500 });
   } finally {
     if (provider) provider.destroy();
     if (acquiredLock) inFlightSettle = false;
