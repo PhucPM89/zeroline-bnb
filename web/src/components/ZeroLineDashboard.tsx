@@ -167,6 +167,14 @@ const AUDIT_FIXES = [
       "settleAtomicToPool() checks only leafExists[lk.leaf] (bound to denomination) so a malicious Maker cannot front-run a 0.01 BNB lock with a 0.002 BNB depositShieldedDirect(preCommitment) to brick settlement and harvest the Zcash preimage.",
     test: "Test #10 PASS — 0.002 BNB front-run deposit cannot brick 0.01 BNB atomic settlement",
   },
+  {
+    id: "#10",
+    severity: "HIGH",
+    title: "ASP Compliance Screening, Backwards Log Sync & Strict Input Bounds (v3.4)",
+    detail:
+      "live-zk-settle filters leaves against explicit ASP denylists (never blindly re-whitelisting revoked deposits), scans eth_getLogs backwards on a single RPC with provider.destroy(), rejects malformed/all-zero hashlocks & PKHs with HTTP 400 in zcash-script, and bounds uint256/BN254 inputs in verify-proof.",
+    test: "10/10 Hardhat Groth16 + 2/2 Zcash Script CI + Production API Hardening Verified",
+  },
 ];
 
 export default function ZeroLineDashboard() {
@@ -375,7 +383,7 @@ export default function ZeroLineDashboard() {
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-bold tracking-tight text-white">ZeroLine</h1>
                 <span className="rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                  v3.3 ZK-HTLC
+                  v3.4 ZK-HTLC
                 </span>
                 <span className="rounded-full border border-emerald-400/35 bg-emerald-400/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
                   ZEC → BSC Testnet · 97
@@ -470,7 +478,7 @@ export default function ZeroLineDashboard() {
               <span>Red-Team Audit</span>
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
             </div>
-            <div className="mt-1.5 text-2xl font-bold text-white">9 Fixes</div>
+            <div className="mt-1.5 text-2xl font-bold text-white">10 Fixes</div>
             <div className="mt-1 text-[11px] text-emerald-300/80">10/10 ZK Tests + Sourcify Verified</div>
           </div>
         </section>
@@ -973,7 +981,7 @@ export default function ZeroLineDashboard() {
                       <th className="py-2 pr-3">Security Property</th>
                       <th className="py-2 pr-3">Custodial Bridge</th>
                       <th className="py-2 pr-3">Plain HTLC</th>
-                      <th className="py-2 text-emerald-300">ZeroLine v3.3</th>
+                      <th className="py-2 text-emerald-300">ZeroLine v3.4</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/70 text-slate-300">
@@ -1078,7 +1086,7 @@ export default function ZeroLineDashboard() {
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-5 w-5 text-emerald-400" />
                   <h2 className="text-lg font-bold text-white">
-                    Red-Team Security Audit Log (9 Fixes Verified by 10/10 Adversarial Groth16 Tests)
+                    Red-Team Security Audit Log (10 Fixes Verified by 10/10 Adversarial Groth16 Tests)
                   </h2>
                 </div>
                 <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">

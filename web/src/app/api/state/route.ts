@@ -52,8 +52,8 @@ async function fetchZecStats() {
 }
 
 export async function GET() {
+  const provider = new ethers.JsonRpcProvider(ZEROLINE_CONFIG.rpcUrl, 97, { staticNetwork: true });
   try {
-    const provider = new ethers.JsonRpcProvider(ZEROLINE_CONFIG.rpcUrl);
     const vault = new ethers.Contract(ZEROLINE_CONFIG.contracts.zeroLineVault, VAULT_ABI, provider);
     const cl = new ethers.Contract(ZEROLINE_CONFIG.contracts.chainlinkBnbUsd, CHAINLINK_ABI, provider);
 
@@ -109,5 +109,7 @@ export async function GET() {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+  } finally {
+    provider.destroy();
   }
 }

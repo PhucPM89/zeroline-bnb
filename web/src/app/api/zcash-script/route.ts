@@ -9,21 +9,41 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const network: "mainnet" | "testnet" = body?.network === "testnet" ? "testnet" : "mainnet";
-    const trancheWei = String(body?.trancheWei || "2000000000000000");
-
-    // Red-Team v3.0 Fix [HIGH-5]: Never generate & discard secret preimages server-side claiming client custody!
-    // Accept client-derived hashlock, preCommitment (< BN254 scalar), and real wallet PKHs;
-    // when omitted, clearly label output as non-spendable preview-only compilation.
-    const suppliedHashlock = typeof body?.hashlockHex === "string" && /^0x[0-9a-fA-F]{64}$/.test(body.hashlockHex);
-    const suppliedMakerPkh = typeof body?.makerPubKeyHashHex === "string" && /^0x[0-9a-fA-F]{40}$/.test(body.makerPubKeyHashHex);
-    const suppliedRefundPkh = typeof body?.refundPubKeyHashHex === "string" && /^0x[0-9a-fA-F]{40}$/.test(body.refundPubKeyHashHex);
-    const hasPreCommField = body?.preCommitmentHex !== undefined && body?.preCommitmentHex !== null && body?.preCommitmentHex !== "";
-    if (hasPreCommField && (typeof body.preCommitmentHex !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(body.preCommitmentHex))) {
+    const SUPPORTED_TRANCHES = new Set(["2000000000000000", "5000000000000000", "10000000000000000"]);
+    const trancheWei = body?.trancheWei !== undefined && body?.trancheWei !== "" ? String(body.trancheWei) : "2000000000000000";
+    if (!/^\d+$/.test(trancheWei) || !SUPPORTED_TRANCHES.has(trancheWei)) {
       return NextResponse.json(
-        { ok: false, error: "preCommitmentHex must be a 32-byte 0x-prefixed hex string" },
+        { ok: false, error: "trancheWei must be a supported ZeroLine tranche (2000000000000000, 5000000000000000, or 10000000000000000)" },
         { status: 400 }
       );
     }
+
+    // Round-6 MED-3 FIX: Strictly reject malformed or all-zero client inputs with HTTP 400
+    // (NEVER silently substitute unspendable dummy keys when a client supplies an invalid parameter!)
+    const isPresent = (v: unknown) => v !== undefined && v !== null && v !== "";
+    const ZERO_32 = "0x" + "00".repeat(32);
+    const ZERO_20 = "0x" + "00".repeat(20);
+
+    const hasHashlock = isPresent(body?.hashlockHex);
+    if (hasHashlock && (typeof body.hashlockHex !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(body.hashlockHex) || body.hashlockHex.toLowerCase() === ZERO_32)) {
+      return NextResponse.json({ ok: false, error: "hashlockHex must be a non-zero 32-byte 0x-prefixed hex string" }, { status: 400 });
+    }
+    const hasMakerPkh = isPresent(body?.makerPubKeyHashHex);
+    if (hasMakerPkh && (typeof body.makerPubKeyHashHex !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(body.makerPubKeyHashHex) || body.makerPubKeyHashHex.toLowerCase() === ZERO_20)) {
+      return NextResponse.json({ ok: false, error: "makerPubKeyHashHex must be a non-zero 20-byte 0x-prefixed hex string" }, { status: 400 });
+    }
+    const hasRefundPkh = isPresent(body?.refundPubKeyHashHex);
+    if (hasRefundPkh && (typeof body.refundPubKeyHashHex !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(body.refundPubKeyHashHex) || body.refundPubKeyHashHex.toLowerCase() === ZERO_20)) {
+      return NextResponse.json({ ok: false, error: "refundPubKeyHashHex must be a non-zero 20-byte 0x-prefixed hex string" }, { status: 400 });
+    }
+    const hasPreCommField = isPresent(body?.preCommitmentHex);
+    if (hasPreCommField && (typeof body.preCommitmentHex !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(body.preCommitmentHex))) {
+      return NextResponse.json({ ok: false, error: "preCommitmentHex must be a 32-byte 0x-prefixed hex string" }, { status: 400 });
+    }
+
+    const suppliedHashlock = hasHashlock;
+    const suppliedMakerPkh = hasMakerPkh;
+    const suppliedRefundPkh = hasRefundPkh;
     const suppliedPreComm = hasPreCommField;
 
     const previewOnly = !(suppliedHashlock && suppliedMakerPkh && suppliedRefundPkh && suppliedPreComm);

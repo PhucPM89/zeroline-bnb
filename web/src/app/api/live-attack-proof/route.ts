@@ -14,9 +14,14 @@ const VERIFIER_ABI = [
 let lastProveMs = 0;
 
 export async function POST(req: NextRequest) {
+  let provider: ethers.JsonRpcProvider | null = null;
   try {
     const body = await req.json();
     const action = String(body?.action || "mev-hijack");
+    // Round-6 LOW-1 FIX: Validate `action` BEFORE consuming global rate-limit cooldown!
+    if (action !== "mev-hijack" && action !== "ragequit") {
+      return NextResponse.json({ ok: false, error: "Unknown action (expected mev-hijack or ragequit)" }, { status: 400 });
+    }
 
     const now = Date.now();
     if (now - lastProveMs < 8_000) {
@@ -29,7 +34,7 @@ export async function POST(req: NextRequest) {
 
     const { poseidon2, poseidon3 } = await import("poseidon-lite");
     const snarkjs = await import("snarkjs");
-    const provider = new ethers.JsonRpcProvider(ZEROLINE_CONFIG.rpcUrl);
+    provider = new ethers.JsonRpcProvider(ZEROLINE_CONFIG.rpcUrl, 97, { staticNetwork: true });
     const verifier = new ethers.Contract(ZEROLINE_CONFIG.contracts.groth16Verifier, VERIFIER_ABI, provider);
     const domain = BigInt(ZEROLINE_CONFIG.domain);
 
@@ -176,5 +181,7 @@ export async function POST(req: NextRequest) {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+  } finally {
+    if (provider) provider.destroy();
   }
 }

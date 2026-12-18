@@ -64,8 +64,29 @@ const LOG_RPCS = [
   "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
 ];
 
-async function fetchOrderedLeaves(provider: ethers.JsonRpcProvider, vault: ethers.Contract): Promise<bigint[]> {
-  const latest = await provider.getBlockNumber();
+// Round-6 HIGH-1 FIX: Explicit ASP Screening Policy — NEVER blindly re-whitelist denied/sanctioned leaves or addresses!
+function getAspDenylists(): { deniedLeaves: Set<string>; deniedAddresses: Set<string> } {
+  const deniedLeaves = new Set(
+    (process.env.ZEROLINE_DENIED_LEAVES || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+  );
+  const deniedAddresses = new Set(
+    (process.env.ZEROLINE_DENIED_ADDRESSES || "0x000000000000000000000000000000000000dead")
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  return { deniedLeaves, deniedAddresses };
+}
+
+interface SyncedLeafRecord {
+  leaf: bigint;
+  originAddress: string;
+}
+
+async function fetchOrderedLeaves(vault: ethers.Contract): Promise<SyncedLeafRecord[]> {
   const count = Number(await vault.nextLeafIndex());
   if (count === 0) return [];
   const iface = new ethers.Interface(VAULT_ABI);
@@ -73,14 +94,15 @@ async function fetchOrderedLeaves(provider: ethers.JsonRpcProvider, vault: ether
   const tAtomic = iface.getEvent("AtomicSettledToPool")!.topicHash;
 
   for (const rpc of LOG_RPCS) {
+    const logProvider = new ethers.JsonRpcProvider(rpc, 97, { staticNetwork: true });
     try {
-      const logProvider = new ethers.JsonRpcProvider(rpc);
-      const dedup = new Map<number, bigint>();
+      // Round-6 MED-2 FIX: Query getBlockNumber() on the SAME logProvider and scan BACKWARDS from latest!
+      const latest = await logProvider.getBlockNumber();
+      const dedup = new Map<number, SyncedLeafRecord>();
       const ranges: Array<[number, number]> = [];
-      for (let from = DEPLOY_BLOCK; from <= latest; from += 4000) {
-        ranges.push([from, Math.min(from + 3999, latest)]);
+      for (let to = latest; to >= DEPLOY_BLOCK; to -= 4000) {
+        ranges.push([Math.max(DEPLOY_BLOCK, to - 3999), to]);
       }
-      // Run bounded parallel batches of 4 ranges so log sync stays fast (<2s) even as blocks advance!
       for (let i = 0; i < ranges.length; i += 4) {
         const batch = ranges.slice(i, i + 4);
         const batchLogs = await Promise.all(
@@ -97,13 +119,20 @@ async function fetchOrderedLeaves(provider: ethers.JsonRpcProvider, vault: ether
           for (const log of logs) {
             const parsed = iface.parseLog(log);
             if (!parsed) continue;
-            dedup.set(Number(parsed.args.leafIndex), BigInt(parsed.args.leaf));
+            const origin =
+              parsed.name === "DirectShieldedDeposit"
+                ? String(parsed.args.depositor || "").toLowerCase()
+                : "";
+            dedup.set(Number(parsed.args.leafIndex), {
+              leaf: BigInt(parsed.args.leaf),
+              originAddress: origin,
+            });
           }
         }
         if (dedup.size >= count) break;
       }
       if (dedup.size === count) {
-        const ordered: bigint[] = [];
+        const ordered: SyncedLeafRecord[] = [];
         let contiguous = true;
         for (let idx = 0; idx < count; idx++) {
           const lv = dedup.get(idx);
@@ -117,6 +146,8 @@ async function fetchOrderedLeaves(provider: ethers.JsonRpcProvider, vault: ether
       }
     } catch {
       // Try next BSC Testnet RPC endpoint
+    } finally {
+      logProvider.destroy();
     }
   }
   throw new Error("Unable to sync Merkle leaves from BSC Testnet RPCs (rate-limited).");
@@ -124,6 +155,7 @@ async function fetchOrderedLeaves(provider: ethers.JsonRpcProvider, vault: ether
 
 export async function POST(req: NextRequest) {
   let acquiredLock = false;
+  let provider: ethers.JsonRpcProvider | null = null;
   try {
     const rawKey = (process.env.RELAYER_PRIVATE_KEY || process.env.DEPLOYER_PRIVATE_KEY || "").trim();
     if (!rawKey) {
@@ -161,7 +193,7 @@ export async function POST(req: NextRequest) {
     inFlightSettle = true;
     lastRunMs = now;
 
-    const provider = new ethers.JsonRpcProvider(ZEROLINE_CONFIG.rpcUrl);
+    provider = new ethers.JsonRpcProvider(ZEROLINE_CONFIG.rpcUrl, 97, { staticNetwork: true });
     const relayerWallet = new ethers.Wallet(rawKey, provider);
     const vault = new ethers.Contract(ZEROLINE_CONFIG.contracts.zeroLineVault, VAULT_ABI, relayerWallet);
 
@@ -172,13 +204,19 @@ export async function POST(req: NextRequest) {
     const hash2 = (a: bigint, b: bigint) => BigInt(F.toObject(poseidon([a, b])));
     const hash3 = (a: bigint, b: bigint, c: bigint) => BigInt(F.toObject(poseidon([a, b, c])));
 
-    // Sync live on-chain Merkle tree leaves
-    const existingLeaves = await fetchOrderedLeaves(provider, vault);
+    // Sync live on-chain Merkle tree leaves & screen ASP tree against explicit compliance denylist!
+    const existingRecords = await fetchOrderedLeaves(vault);
+    const { deniedLeaves, deniedAddresses } = getAspDenylists();
     const stateTree = new PoseidonMerkleTree(TREE_LEVELS, hash2);
     const aspTree = new PoseidonMerkleTree(TREE_LEVELS, hash2);
-    for (const leaf of existingLeaves) {
-      stateTree.insert(leaf);
-      aspTree.insert(leaf);
+    for (const rec of existingRecords) {
+      stateTree.insert(rec.leaf);
+      const isDenied =
+        deniedLeaves.has(rec.leaf.toString()) ||
+        (rec.originAddress !== "" && deniedAddresses.has(rec.originAddress));
+      if (!isDenied) {
+        aspTree.insert(rec.leaf);
+      }
     }
 
     const tranche = ethers.parseEther("0.002");
@@ -249,27 +287,26 @@ export async function POST(req: NextRequest) {
 
     // Round-3 HIGH-3 FIX: Verify via `isKnownStateRoot` (256-root ring buffer!) instead of strict equality
     // with `getLatestStateRoot()`, so concurrent deposits NEVER abort and strand ephemeral 0.002 tBNB!
-    if (newLeafIndex !== stateTree.leaves.length) {
-      const freshLeaves = await fetchOrderedLeaves(provider, vault);
+    const rebuildTrees = (records: SyncedLeafRecord[]) => {
       stateTree.leaves.length = 0;
       aspTree.leaves.length = 0;
-      for (const lv of freshLeaves) {
-        stateTree.insert(lv);
-        aspTree.insert(lv);
+      for (const rec of records) {
+        stateTree.insert(rec.leaf);
+        const isDenied =
+          deniedLeaves.has(rec.leaf.toString()) ||
+          (rec.originAddress !== "" && deniedAddresses.has(rec.originAddress));
+        if (!isDenied) aspTree.insert(rec.leaf);
       }
+    };
+    if (newLeafIndex !== stateTree.leaves.length) {
+      rebuildTrees(await fetchOrderedLeaves(vault));
     } else {
       stateTree.insert(leaf);
       aspTree.insert(leaf);
     }
     const rootKnown = Boolean(await vault.isKnownStateRoot(stateTree.getRoot()));
     if (!rootKnown) {
-      const freshLeaves = await fetchOrderedLeaves(provider, vault);
-      stateTree.leaves.length = 0;
-      aspTree.leaves.length = 0;
-      for (const lv of freshLeaves) {
-        stateTree.insert(lv);
-        aspTree.insert(lv);
-      }
+      rebuildTrees(await fetchOrderedLeaves(vault));
     }
 
     // 3. ASP publishes updated clean Association Set root
@@ -375,6 +412,7 @@ export async function POST(req: NextRequest) {
     const msg = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ ok: false, error: msg }, { status: 500 });
   } finally {
+    if (provider) provider.destroy();
     if (acquiredLock) inFlightSettle = false;
   }
 }
