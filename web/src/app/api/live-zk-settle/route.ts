@@ -314,8 +314,14 @@ export async function POST(req: NextRequest) {
     await txAsp.wait();
 
     // 4. Generate REAL Dual-Root Groth16 ZK-SNARK proof (Depth-12, 9 public signals)
+    // Round-8 FIX: Look up `leaf` index INSIDE `aspTree` explicitly (not `stateTree`'s `newLeafIndex`)
+    // so excluding a denied leaf from `aspTree` NEVER shifts or corrupts clean users' ASP Merkle proofs!
     const stateProof = stateTree.getProof(newLeafIndex);
-    const aspProof = aspTree.getProof(newLeafIndex);
+    const aspLeafIndex = aspTree.leaves.indexOf(leaf);
+    if (aspLeafIndex < 0) {
+      throw new Error("Settled leaf is excluded by ASP compliance policy");
+    }
+    const aspProof = aspTree.getProof(aspLeafIndex);
     const nullifierHash = hash2(nullifier, domain);
 
     const wasmPath = path.join(process.cwd(), "public/zk/ZeroLineWithdraw.wasm");
