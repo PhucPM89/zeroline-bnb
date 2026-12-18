@@ -6,6 +6,7 @@
 [![CI](https://github.com/PhucPM89/zeroline-bnb/actions/workflows/ci.yml/badge.svg)](https://github.com/PhucPM89/zeroline-bnb/actions/workflows/ci.yml)
 
 - **Live Web App (Vercel):** https://zeroline-bnb.vercel.app
+- **YouTube Live Demo (ZeroLine v3.4 Demo (1080p, 2m56s)):** https://youtu.be/jnRdd7kCYIw
   - **True Client-Side In-Browser Depth-12 Groth16 Prover:** Generates private `(nullifier, secret)` in browser RAM (`0 bytes` secret sent to server!) using `/zk/ZeroLineWithdraw.wasm` (`14,125` constraints, `9` public signals, `50` private signals) + `poseidon-lite`, verified locally AND live on BSC Testnet `ecPairing (0x08)`.
   - **1-Click Live BSC Testnet Cold-Start Gas Demo (`/api/live-zk-settle`):** Executes full on-chain BSC Testnet Maker-Blind HTLC + Groth16 withdrawal delivering `0.0019 tBNB` to a fresh 0-history BSC address.
   - **Live On-Chain Adversarial Lab (`/api/live-attack-proof`):** Fire a live MEV recipient-hijack attack against BSC `ecPairing (0x08)` (`verifyProof() == false`) AND verify zero-knowledge `ragequitShielded` (`requireAsp = 0`, zero plaintext secrets) via BSC `ecPairing` staticcall!
