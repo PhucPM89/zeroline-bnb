@@ -22,6 +22,11 @@ interface IPoseidon3 {
     function poseidon(uint256[3] calldata input) external pure returns (uint256);
 }
 
+interface IZcashEquihashLightClient {
+    function bestHeight() external view returns (uint32);
+    function getCanonicalMerkleRoot(uint32 height) external view returns (bytes32 merkleRootLE, bool exists);
+}
+
 /**
  * @title ZeroLineVault v4.0 — Trustless On-Chain Zcash P2SH/SPV + 0-BNB Gasless Relayer Atomic
  *        Settlement + Compliant Maker-Blind Dual-Root Groth16 Shielded Pool on BNB Smart Chain
@@ -114,7 +119,8 @@ contract ZeroLineVault is Ownable, ReentrancyGuard {
     mapping(address => uint256) public claimableRefunds; // Pull-over-push for maker refunds & fallback relayer tips
     uint32 public activeLockCount;
 
-    // Anchored Zcash Block Headers (height -> Merkle root + txCount for hardened on-chain SPV verification)
+    // Anchored Zcash Block Headers & Permissionless PoW Zcash Equihash (200,9) Light Client
+    IZcashEquihashLightClient public zcashLightClient;
     mapping(uint32 => ZcashBlockAnchor) public zcashBlocks;
     mapping(bytes32 => bool) public spvTxidUsed; // Kills cross-lock Zcash TXID replay!
     uint32 public latestAnchoredZcashHeight;
@@ -211,6 +217,8 @@ contract ZeroLineVault is Ownable, ReentrancyGuard {
     error InvalidSpvMerkleProof();
     error LockAlreadySpvVerified();
     error DuplicateSpvTxid();
+    error P2shOutputNotFoundInZcashTx();
+    error LightClientNotConfigured();
 
     modifier onlyAspOperator() {
         if (msg.sender != aspOperator && msg.sender != owner()) revert NotAspOperator();
@@ -477,6 +485,56 @@ contract ZeroLineVault is Ownable, ReentrancyGuard {
         lk.spvFundingVerified = true;
         lk.spvZcashTxid = zcashTxidInternal;
         emit LockZcashSpvVerified(lockId, zcashHeight, zcashTxidInternal, txIndex);
+    }
+
+    function setZcashLightClient(address lightClient_) external onlyOwner {
+        if (lightClient_ == address(0)) revert InvalidAddress();
+        zcashLightClient = IZcashEquihashLightClient(lightClient_);
+    }
+
+    /**
+     * @notice v5.0 100% PERMISSIONLESS PoW ZCASH SPV VERIFICATION (ZERO TRUSTED OPERATOR!):
+     *         Verifies directly against the permissionless on-chain `ZcashEquihashLightClient`
+     *         (EIP-152 0x09 blake2f Equihash 200,9 PoW) that:
+     *           1. `rawZcashTx` (> 64 bytes -> immune to internal-node forgery!) contains the exact
+     *              23-byte Zcash P2SH scriptPubKey `OP_HASH160 <lk.zcashScriptHash> OP_EQUAL`
+     *              matching the lock's ON-CHAIN-derived `OP_SIZE 32` HTLC scriptHash.
+     *           2. `doubleSha256(rawZcashTx)` is included in the PoW-verified Zcash block's Merkle root.
+     *           3. `spvTxidUsed[txid]` prevents cross-lock TXID replay.
+     */
+    function verifyLockZcashFundingViaLightClient(
+        uint256 lockId,
+        uint32 zcashHeight,
+        bytes calldata rawZcashTx,
+        uint256 p2shScriptOffset,
+        bytes32[] calldata merkleBranch,
+        uint256 txIndex
+    ) external nonReentrant {
+        if (address(zcashLightClient) == address(0)) revert LightClientNotConfigured();
+        AtomicLock storage lk = locks[lockId];
+        if (lk.state == LockState.None) revert LockNotActive();
+        if (lk.spvFundingVerified) revert LockAlreadySpvVerified();
+
+        (bytes32 powMerkleRoot, bool exists) = zcashLightClient.getCanonicalMerkleRoot(zcashHeight);
+        if (!exists) revert UnknownZcashBlock();
+
+        if (!ZcashSpvVerifier.verifyTxContainsP2shOutput(rawZcashTx, p2shScriptOffset, lk.zcashScriptHash)) {
+            revert P2shOutputNotFoundInZcashTx();
+        }
+
+        (bool ok, bytes32 txidInternal) = ZcashSpvVerifier.verifyRawTxMerkleInclusion(
+            rawZcashTx,
+            merkleBranch,
+            txIndex,
+            powMerkleRoot
+        );
+        if (!ok) revert InvalidSpvMerkleProof();
+        if (spvTxidUsed[txidInternal]) revert DuplicateSpvTxid();
+
+        spvTxidUsed[txidInternal] = true;
+        lk.spvFundingVerified = true;
+        lk.spvZcashTxid = txidInternal;
+        emit LockZcashSpvVerified(lockId, zcashHeight, txidInternal, txIndex);
     }
 
     function previewCanonicalZcashScriptHash(

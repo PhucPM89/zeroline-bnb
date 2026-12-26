@@ -65,8 +65,51 @@ async function main() {
   const provider = new ethers.JsonRpcProvider(RPC);
   const deployer = new ethers.Wallet(process.env.DEPLOYER_PRIVATE_KEY, provider);
   const balBefore = await provider.getBalance(deployer.address);
-  console.log("=== ZeroLineVault v4.0 — BSC Testnet Deployment & Full E2E Proof ===");
+  console.log("=== ZeroLine v5.0 — Permissionless Zcash Equihash (200,9) Light Client + ZeroLineVault BSC Testnet Proof ===");
   console.log("Deployer:", deployer.address, "| Balance:", ethers.formatEther(balBefore), "tBNB");
+
+  // 0. Deploy Permissionless On-Chain Zcash Mainnet Equihash (200,9) PoW Light Client (NO owner/admin!)
+  const realHeaders = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, "contracts/test/zcash_mainnet_headers.json"), "utf8")
+  );
+  const g0 = realHeaders[0]; // Real Zcash Mainnet #2,800,000
+  const lcArt = JSON.parse(
+    fs.readFileSync(
+      path.join(REPO_ROOT, "contracts/artifacts/contracts/ZcashEquihashLightClient.sol/ZcashEquihashLightClient.json"),
+      "utf8"
+    )
+  );
+  const LcFactory = new ethers.ContractFactory(lcArt.abi, lcArt.bytecode, deployer);
+  const lightClient = await LcFactory.deploy(
+    g0.height,
+    "0x" + g0.hash_le,
+    "0x" + g0.merkle_le,
+    g0.ntime,
+    g0.nbits
+  );
+  const lcDeployTx = lightClient.deploymentTransaction();
+  console.log("[0A/9] ZcashEquihashLightClient deploy tx:", lcDeployTx.hash);
+  await lightClient.waitForDeployment();
+  const lcAddr = await lightClient.getAddress();
+  console.log("       ZcashEquihashLightClient deployed (0-admin, checkpoint Zcash Mainnet #" + g0.height + "):", lcAddr);
+
+  // Submit 3 REAL consecutive Zcash Mainnet Equihash (200,9) PoW headers (#2,800,001..#2,800,003) LIVE on BSC Testnet!
+  const equihashTxs = [];
+  for (let i = 1; i <= 3; i++) {
+    const h = realHeaders[i];
+    const txH = await lightClient.submitHeader(h.header_hex, { gasLimit: 3_000_000n });
+    const rcptH = await txH.wait();
+    console.log(
+      `[0B.${i}/9] VERIFIED REAL Zcash Mainnet #${h.height} (${h.hash_be.slice(0, 20)}...) LIVE via 0x09 blake2f! tx=${txH.hash} | gas=${rcptH.gasUsed}`
+    );
+    equihashTxs.push({
+      height: h.height,
+      blockHashBE: h.hash_be,
+      merkleRootLE: "0x" + h.merkle_le,
+      txHash: txH.hash,
+      gasUsed: rcptH.gasUsed.toString(),
+    });
+  }
 
   const tranches = [ethers.parseEther("0.002"), ethers.parseEther("0.005"), ethers.parseEther("0.01")];
   const vaultArt = JSON.parse(
@@ -82,10 +125,14 @@ async function main() {
     tranches
   );
   const deployTx = vault.deploymentTransaction();
-  console.log("[1/6] ZeroLineVault v4.0 deploy tx:", deployTx.hash);
+  console.log("[1/6] ZeroLineVault v5.0 deploy tx:", deployTx.hash);
   await vault.waitForDeployment();
   const vaultAddr = await vault.getAddress();
-  console.log("      ZeroLineVault v4.0 deployed:", vaultAddr);
+  console.log("      ZeroLineVault v5.0 deployed:", vaultAddr);
+
+  const txBindLc = await vault.setZcashLightClient(lcAddr);
+  await txBindLc.wait();
+  console.log("      Bound ZcashEquihashLightClient to ZeroLineVault v5.0 tx:", txBindLc.hash);
 
   const poseidon = await buildPoseidon();
   const F = poseidon.F;
@@ -227,7 +274,7 @@ async function main() {
   const manifest = {
     network: "bscTestnet",
     chainId: 97,
-    version: "4.0.0",
+    version: "5.0.0",
     deployedAt: new Date().toISOString(),
     deployer: deployer.address,
     rpcUrl: RPC,
@@ -236,10 +283,18 @@ async function main() {
       poseidon2: POSEIDON2,
       poseidon3: POSEIDON3,
       groth16Verifier: GROTH16_VERIFIER,
+      zcashEquihashLightClient: lcAddr,
       zeroLineVault: vaultAddr,
       chainlinkBnbUsd: CHAINLINK_BNB_USD,
     },
     tranchesWei: tranches.map((t) => t.toString()),
+    zcashLightClientProof: {
+      deployTxHash: lcDeployTx.hash,
+      bindTxHash: txBindLc.hash,
+      genesisCheckpointHeight: g0.height,
+      genesisCheckpointHashBE: g0.hash_be,
+      verifiedRealMainnetHeaders: equihashTxs,
+    },
     liveE2E: {
       deployTxHash: deployTx.hash,
       zcashP2shAddress: zcashHtlc.p2shAddress,
@@ -260,7 +315,8 @@ async function main() {
   };
   fs.writeFileSync(path.join(REPO_ROOT, "deployments/bscTestnet.json"), JSON.stringify(manifest, null, 2));
   const balAfter = await provider.getBalance(deployer.address);
-  console.log("Saved ZeroLine v4.0 bscTestnet.json! Gas+tranche spent:", ethers.formatEther(balBefore - balAfter), "tBNB | Remaining:", ethers.formatEther(balAfter));
+  console.log("Saved ZeroLine v5.0 bscTestnet.json! Gas+tranche spent:", ethers.formatEther(balBefore - balAfter), "tBNB | Remaining:", ethers.formatEther(balAfter));
+  process.exit(0);
 }
 
 main().catch((err) => {

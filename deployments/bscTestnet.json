@@ -1,8 +1,8 @@
 {
   "network": "bscTestnet",
   "chainId": 97,
-  "version": "4.0.0",
-  "deployedAt": "2026-12-26T09:28:02.412Z",
+  "version": "5.0.0",
+  "deployedAt": "2026-12-26T10:04:31.782Z",
   "deployer": "0xC98302d93a5F851bC31aFC75877432774B9938fF",
   "rpcUrl": "https://bsc-testnet-rpc.publicnode.com",
   "explorerUrl": "https://testnet.bscscan.com",
@@ -10,7 +10,8 @@
     "poseidon2": "0xb02A569b0e4d5EA950Fa2451d7D88fbc0fdE1702",
     "poseidon3": "0x0ce2840F0EFcf0C8230883F3CF95D1750Dc60823",
     "groth16Verifier": "0x7BEa4BA04Cb3Ad48dF83b5E00e1E2CCa128EA12D",
-    "zeroLineVault": "0x33e77055a9a09e7Ad1E058d129a5Cf7f11530a27",
+    "zcashEquihashLightClient": "0x94a35a16b9FED011990031DE80B30e67A9eb96D3",
+    "zeroLineVault": "0xce6Bf878DF7eDE616F84797897F5B71655C3378D",
     "chainlinkBnbUsd": "0x2514895c72f50D8bd4B4F9b1110F0D6bD2c97526"
   },
   "tranchesWei": [
@@ -18,20 +19,49 @@
     "5000000000000000",
     "10000000000000000"
   ],
+  "zcashLightClientProof": {
+    "deployTxHash": "0xb00404643d4cfc3e1232af748ac812c84cc74c4f40b16c68ecd5909f19b5aed4",
+    "bindTxHash": "0x4b6ab84a3acd3052aaa3f0ae5e96604e9a8e89a0593b68bb2836a2ff47860d8a",
+    "genesisCheckpointHeight": 2800000,
+    "genesisCheckpointHashBE": "00000000011a226fb25d778d65b055605a82da016989b7788e0ce83c4f8d64f7",
+    "verifiedRealMainnetHeaders": [
+      {
+        "height": 2800001,
+        "blockHashBE": "0000000000807e291103114ab8d3e2c873c5b81ca60df34033100f6708c146c4",
+        "merkleRootLE": "0x58bba5f9d4e6d5ca96d0469e7386d3bd47ee83e741db6611e4611c7b2a4de89d",
+        "txHash": "0x60a0ca577cd5a0664aab95fa9e203ad497551617574cb7e06a0518b1e96e2bb0",
+        "gasUsed": "1357550"
+      },
+      {
+        "height": 2800002,
+        "blockHashBE": "000000000176bc5db8a7b21e1db7a5d54a9462f45287fdc17fc4307ddd12d0a6",
+        "merkleRootLE": "0x9acf25f90d0f78a91df4820c27abc22b5c9ac3875c31fd7218e2e19da66556f9",
+        "txHash": "0x0ffe88490a29a1ce32fec2c3fb428470c732483934fefae07c3cfcd2296854a2",
+        "gasUsed": "1355420"
+      },
+      {
+        "height": 2800003,
+        "blockHashBE": "0000000000c2d6dc9cd02ebeda9b832a62ec678137678afddb85ba6e4d80778e",
+        "merkleRootLE": "0x30d9741233887973afaff2046bd8587549932846d889679abe0cb05672b1257e",
+        "txHash": "0x6db42273a3b05225d2c052813efc6c09d7f4f02158f1798d4a776c36ba41b2b1",
+        "gasUsed": "1354504"
+      }
+    ]
+  },
   "liveE2E": {
-    "deployTxHash": "0x850648a3cc1c2fb6f066c338a3bcb7bcbc436ffaf073624009d172391ed5d05e",
-    "zcashP2shAddress": "t3MSfkMf6BowCMEYRBupX4Ck5zqzuRigRkh",
-    "zcashScriptHash": "0x1f97d186c398fdf81d85ef6b380edb3b9eef9033",
-    "zcashRedeemScriptAsm": "OP_IF OP_SIZE 32 OP_EQUALVERIFY OP_SHA256 9afe7517cd88c1736cd706f1d5bb412c80098660d6c999ba734246f776b8762e OP_EQUALVERIFY OP_DUP OP_HASH160 4555ff32e7ca3f82f3d20cfbe1605ad023bba44d OP_ELSE 1798284414 OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 72ee874ee667e2137b0493145522ae50e8214e26 OP_ENDIF OP_EQUALVERIFY OP_CHECKSIG",
-    "hashlock": "0x9afe7517cd88c1736cd706f1d5bb412c80098660d6c999ba734246f776b8762e",
-    "domain": "2131074728521648571414239106590333333210411948327938078692853306745302364275",
-    "atomicLockTxHash": "0x2318db6d191cb2108002c2e03ef4da3034ddb685c07cd47e8108e1243d9e7bbd",
-    "zcashBlockAnchorTxHash": "0x7b29b2d1f50d151def801fa0895b832fe74177931465ca369dbd7705730e4809",
-    "zcashSpvVerifyTxHash": "0xa795bc7991882ee010503ff68a74225e9fcfd9344ae5453ad077fd2d689a3541",
-    "settleTxHash": "0x826a239ebee571b0bbe46f63c9629f71f20b57fb41161482509f0622420d36a2",
-    "aspRootTxHash": "0xbb835584449a4b22bceff7732003fc8bb81b0e7eb1f4d7db19a0febf80d4bb04",
-    "groth16WithdrawTxHash": "0x77741c4bce34ddca1c7dafbe2a10b024180e01f953c497a14f9d06dd240ab85f",
-    "freshZeroNonceRecipient": "0x187A7b452594Ca2Fc16011F5e911e3B2866603AD",
-    "stateRoot": "17384972500787483818516086885339730842897442706754394630636506831974584178176"
+    "deployTxHash": "0x7d48fa5adfac4825fecc4132cd7d37559f386dfc5cb9646f6d9c8fa9ca9ee6c4",
+    "zcashP2shAddress": "t3bWU2d8ZkDmTcfQsBCKR9ECRdByDEkdRhS",
+    "zcashScriptHash": "0xb9e175d68a14c0047328f51323d898008e5115e9",
+    "zcashRedeemScriptAsm": "OP_IF OP_SIZE 32 OP_EQUALVERIFY OP_SHA256 5c83f23bb21b56dbca8fb60fc06c746e221e32303b6461e5fc49d1e6521d39b4 OP_EQUALVERIFY OP_DUP OP_HASH160 4555ff32e7ca3f82f3d20cfbe1605ad023bba44d OP_ELSE 1798286637 OP_CHECKLOCKTIMEVERIFY OP_DROP OP_DUP OP_HASH160 72ee874ee667e2137b0493145522ae50e8214e26 OP_ENDIF OP_EQUALVERIFY OP_CHECKSIG",
+    "hashlock": "0x5c83f23bb21b56dbca8fb60fc06c746e221e32303b6461e5fc49d1e6521d39b4",
+    "domain": "1725563357199157018131500663638115044307231322914563578945314631273022323971",
+    "atomicLockTxHash": "0x19b031873044d0f86e7b40181cce3326ce41a0eeafd1c62038d2a71ed70231c3",
+    "zcashBlockAnchorTxHash": "0x9d0caf66e67e16ac169268186f6ff6414a52bcdd1a1a543292cb4f21ce4f339c",
+    "zcashSpvVerifyTxHash": "0x3e7dc9f2a63bd2cb3155f40b0bceb60ad018de706d0e5327f1062c2ad3b0bd34",
+    "settleTxHash": "0x8b7c6eb9fc4000a79a72f937653ad566f3d40bb142d3769691817936e359c5f9",
+    "aspRootTxHash": "0x7517c89de1c0c6c4b7a75b1454efbeffc36cd002498dc5ac5a8097f2bc076ee2",
+    "groth16WithdrawTxHash": "0x69a3ab19bb5809bcfff56b0fd3323e1a1f3d5b4f904157094b98c0ed27b2f73e",
+    "freshZeroNonceRecipient": "0xbD3dC5D1F0827f060B650E8645FBC536DC82a97B",
+    "stateRoot": "16593162267254575019702111691414125725016573005503390974493610223034306960593"
   }
 }

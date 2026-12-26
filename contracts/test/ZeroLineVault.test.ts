@@ -601,4 +601,64 @@ describe("ZeroLineVault v4.0 — Trustless On-Chain Zcash P2SH/SPV + 0-BNB Gasle
       vault.connect(attacker).verifyLockZcashFundingSpv(2, 2841921, tx2, [tx2, h01], 2)
     ).to.be.revertedWithCustomError(vault, "DuplicateSpvTxid");
   });
+
+  it("16. [v5.0 ANNIHILATION] Permissionless ZcashEquihashLightClient + Raw Zcash TX P2SH Output Binding (Kills Fake-TXID & Trusted-Relayer SPV)", async function () {
+    const { vault, owner, maker, attacker, hash2 } = await deployFixture();
+    const zecLock = await safeZecLocktime(3600);
+
+    await vault
+      .connect(maker)
+      .createAtomicLock(ethers.sha256(ethers.randomBytes(32)), hash2(2001n, 2002n), 3600, MAKER_ZEC_PKH, REFUND_ZEC_PKH, zecLock, 0, {
+        value: TRANCHE_SMALL,
+      });
+
+    const lk = await vault.locks(1);
+    const scriptHashHex = lk.zcashScriptHash.slice(2); // 20 bytes
+    // Construct realistic 96-byte raw Zcash transparent v4 P2SH funding TX embedding exact 0xa9 0x14 <scriptHash> 0x87 at offset 48!
+    const prefix = Buffer.alloc(48, 0x04);
+    const p2shOut = Buffer.from("a914" + scriptHashHex + "87", "hex"); // 23 bytes
+    const suffix = Buffer.alloc(25, 0x00);
+    const rawValidTx = Buffer.concat([prefix, p2shOut, suffix]); // 96 bytes (> 64 bytes -> immune to internal-node forgery!)
+    const tx1Id = "0x" + crypto.createHash("sha256").update(crypto.createHash("sha256").update(rawValidTx).digest()).digest("hex");
+    const coinbaseId = "0x" + crypto.createHash("sha256").update("zcash-coinbase-2800001").digest("hex");
+    const merkleRoot = doubleSha256Pair(coinbaseId, tx1Id);
+
+    // Deploy permissionless ZcashEquihashLightClient checkpointed at height 2800001 with this merkleRoot
+    const LightClient = await ethers.getContractFactory("ZcashEquihashLightClient");
+    const lc = await LightClient.deploy(
+      2800001,
+      "0x" + "11".repeat(32),
+      merkleRoot,
+      1740000000,
+      0x1c0fffff
+    );
+    await vault.connect(owner).setZcashLightClient(await lc.getAddress());
+
+    // Attack 1: 64-byte raw TX (Bitcoin/Zcash internal Merkle node forgery size) -> REVERT!
+    await expect(
+      vault.connect(attacker).verifyLockZcashFundingViaLightClient(1, 2800001, "0x" + "aa".repeat(64), 0, [coinbaseId], 1)
+    ).to.be.revertedWithCustomError(vault, "P2shOutputNotFoundInZcashTx");
+
+    // Attack 2: >64-byte raw TX with wrong P2SH scriptHash -> REVERT!
+    const badTx = Buffer.concat([prefix, Buffer.from("a914" + "ff".repeat(20) + "87", "hex"), suffix]);
+    await expect(
+      vault.connect(attacker).verifyLockZcashFundingViaLightClient(1, 2800001, "0x" + badTx.toString("hex"), 48, [coinbaseId], 1)
+    ).to.be.revertedWithCustomError(vault, "P2shOutputNotFoundInZcashTx");
+
+    // Attack 3: Valid P2SH scriptPubKey but wrong Merkle branch -> REVERT!
+    await expect(
+      vault.connect(attacker).verifyLockZcashFundingViaLightClient(1, 2800001, "0x" + rawValidTx.toString("hex"), 48, [tx1Id], 1)
+    ).to.be.revertedWithCustomError(vault, "InvalidSpvMerkleProof");
+
+    // Honest PoW-verified raw Zcash TX containing exact 0xa914<scriptHash>87 + valid Merkle branch -> PASSES 100% PERMISSIONLESSLY!
+    await expect(
+      vault.connect(attacker).verifyLockZcashFundingViaLightClient(1, 2800001, "0x" + rawValidTx.toString("hex"), 48, [coinbaseId], 1)
+    )
+      .to.emit(vault, "LockZcashSpvVerified")
+      .withArgs(1, 2800001, tx1Id, 1);
+
+    const lkAfter = await vault.locks(1);
+    expect(lkAfter.spvFundingVerified).to.equal(true);
+    expect(lkAfter.spvZcashTxid).to.equal(tx1Id);
+  });
 });

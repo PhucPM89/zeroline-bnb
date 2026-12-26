@@ -150,4 +150,57 @@ library ZcashSpvVerifier {
         }
         return current == merkleRootInternal;
     }
+
+    /**
+     * @notice Verifies that `rawZcashTx` contains the exact 23-byte Zcash P2SH scriptPubKey
+     *         `OP_HASH160 (0xa9) PUSH20 (0x14) <expectedScriptHash> OP_EQUAL (0x87)` at `scriptOffset`.
+     *         Prevents both unrelated-TXID spoofing AND 64-byte internal-Merkle-node SPV forgery!
+     */
+    function verifyTxContainsP2shOutput(
+        bytes calldata rawZcashTx,
+        uint256 scriptOffset,
+        bytes20 expectedScriptHash
+    ) internal pure returns (bool) {
+        // Real Zcash tx must exceed 64 bytes (cannot be a 64-byte internal Merkle node!) and hold 23B scriptPubKey
+        if (rawZcashTx.length <= 64 || scriptOffset + 23 > rawZcashTx.length) return false;
+        if (rawZcashTx[scriptOffset] != 0xa9 || rawZcashTx[scriptOffset + 1] != 0x14 || rawZcashTx[scriptOffset + 22] != 0x87) {
+            return false;
+        }
+        bytes20 found = bytes20(rawZcashTx[scriptOffset + 2 : scriptOffset + 22]);
+        return found == expectedScriptHash;
+    }
+
+    /**
+     * @notice Verifies a raw Zcash transaction against a PoW-verified Zcash Merkle root directly
+     *         using double-SHA256 (`0x02`), without needing any trusted operator txCount oracle.
+     */
+    function verifyRawTxMerkleInclusion(
+        bytes calldata rawZcashTx,
+        bytes32[] calldata merkleBranch,
+        uint256 txIndex,
+        bytes32 merkleRootInternal
+    ) internal pure returns (bool ok, bytes32 txidInternal) {
+        if (rawZcashTx.length <= 64 || merkleRootInternal == bytes32(0) || merkleBranch.length > MAX_MERKLE_DEPTH) {
+            return (false, bytes32(0));
+        }
+        txidInternal = sha256(abi.encodePacked(sha256(rawZcashTx)));
+        uint256 depth = merkleBranch.length;
+        if (depth == 0) {
+            return (txIndex == 0 && txidInternal == merkleRootInternal, txidInternal);
+        }
+        if (txIndex >= (uint256(1) << depth)) {
+            return (false, txidInternal);
+        }
+        bytes32 current = txidInternal;
+        uint256 idx = txIndex;
+        for (uint256 i = 0; i < depth; i++) {
+            if ((idx & 1) == 0) {
+                current = doubleSha256Pair(current, merkleBranch[i]);
+            } else {
+                current = doubleSha256Pair(merkleBranch[i], current);
+            }
+            idx >>= 1;
+        }
+        return (current == merkleRootInternal, txidInternal);
+    }
 }
