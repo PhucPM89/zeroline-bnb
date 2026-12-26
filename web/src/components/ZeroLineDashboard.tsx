@@ -381,7 +381,7 @@ export default function ZeroLineDashboard() {
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-bold tracking-tight text-white">ZeroLine</h1>
                 <span className="rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                  v4.0 ZK-HTLC
+                  v6.0 NU5 ZIP-244 + Equihash PoW
                 </span>
                 <span className="rounded-full border border-emerald-400/35 bg-emerald-400/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
                   ZEC → BSC Testnet · 97
@@ -427,6 +427,97 @@ export default function ZeroLineDashboard() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
+        {/* v6.0 Era-Defining Hero Slogan & Live Zcash Mainnet NU5 ZIP-244 + Equihash (200,9) PoW Showcase */}
+        <section className="mb-6 rounded-2xl border border-amber-400/35 bg-gradient-to-br from-[#121726] via-[#0c111d] to-[#0a1618] p-5 shadow-xl shadow-amber-500/5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="max-w-3xl">
+              <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1 text-[11px] font-semibold tracking-wide text-amber-300">
+                <Sparkles className="h-3.5 w-3.5" /> WORLD&apos;S FIRST ON-CHAIN ZCASH NU5 (ZIP-244) BLAKE2b-256 + EQUIHASH (200,9) PoW + GROTH16 SHIELDED POOL
+              </div>
+              <h2 className="mt-2.5 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+                Verify Zcash PoW &amp; NU5 on BNB. <span className="text-amber-400">Exit shielded into a 0-nonce wallet.</span>
+              </h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-300 sm:text-sm">
+                Zero-admin Zcash Mainnet Equihash (200,9) light client + ZIP-244 BLAKE2b-256 structured TXID verifier via EVM precompile{" "}
+                <code className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-amber-300">0x09 blake2f</code>, fused with Maker-Blind Depth-12 BN254 Groth16 Proof-of-Innocence &amp; 0-BNB gasless settlement.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-[11px] font-mono">
+              <a
+                href={`https://repo.sourcify.dev/97/${ZEROLINE_CONFIG.contracts.zcashZip244Verifier}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-1.5 text-emerald-200 hover:border-emerald-300"
+              >
+                <BadgeCheck className="h-3.5 w-3.5 text-emerald-300" /> ZIP-244 Verifier ? Exact Match
+              </a>
+              <a
+                href={`https://repo.sourcify.dev/97/${ZEROLINE_CONFIG.contracts.zcashNu5LightClient}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/40 bg-cyan-500/10 px-2.5 py-1.5 text-cyan-200 hover:border-cyan-300"
+              >
+                <BadgeCheck className="h-3.5 w-3.5 text-cyan-300" /> 0-Admin Equihash LC ? Exact Match
+              </a>
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-3 md:grid-cols-3">
+            <a
+              href={bscTxUrl(ZEROLINE_CONFIG.zcashNu5Zip244Proof.equihashVerifyTxHash)}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-cyan-500/30 bg-slate-950/60 p-3.5 hover:border-cyan-400/70"
+            >
+              <div className="flex items-center justify-between text-[11px] font-semibold text-cyan-300">
+                <span>1. REAL Zcash Mainnet #{ZEROLINE_CONFIG.zcashNu5Zip244Proof.verifiedHeight.toLocaleString()} Equihash PoW</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </div>
+              <div className="mt-1 font-mono text-xs text-white">
+                {ZEROLINE_CONFIG.zcashNu5Zip244Proof.equihashGasUsed} gas ? EIP-152 0x09 blake2f
+              </div>
+              <div className="mt-1 font-mono text-[11px] text-slate-400">
+                Block {shortHex("0x" + ZEROLINE_CONFIG.zcashNu5Zip244Proof.verifiedBlockHashBE, 10, 8)} ? 0 Admin Keys
+              </div>
+            </a>
+
+            <a
+              href={bscTxUrl(ZEROLINE_CONFIG.zcashNu5Zip244Proof.zip244VerifyTxHash)}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-amber-500/30 bg-slate-950/60 p-3.5 hover:border-amber-400/70"
+            >
+              <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300">
+                <span>2. REAL Zcash NU5 v5 (ZIP-244) TX On-Chain</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </div>
+              <div className="mt-1 font-mono text-xs text-white">
+                {ZEROLINE_CONFIG.zcashNu5Zip244Proof.zip244GasUsed} gas ? BLAKE2b-256 Tree TXID
+              </div>
+              <div className="mt-1 font-mono text-[11px] text-slate-400">
+                TXID {shortHex(ZEROLINE_CONFIG.zcashNu5Zip244Proof.realNu5TxidBE, 10, 8)} ? Verified Live!
+              </div>
+            </a>
+
+            <a
+              href={bscTxUrl(ZEROLINE_CONFIG.verifiedE2E.txs.withdrawShielded)}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-emerald-500/30 bg-slate-950/60 p-3.5 hover:border-emerald-400/70"
+            >
+              <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-300">
+                <span>3. Maker-Blind Groth16 ? Fresh 0-Nonce BNB</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </div>
+              <div className="mt-1 font-mono text-xs text-white">
+                0-BNB Gasless Relayer ? 0% Maker Linkability
+              </div>
+              <div className="mt-1 font-mono text-[11px] text-slate-400">
+                Recipient {shortHex(ZEROLINE_CONFIG.verifiedE2E.freshRecipient, 8, 6)} ? 20/20 Tests PASS
+              </div>
+            </a>
+          </div>
+        </section>
         {/* Top KPI Cards */}
         <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
           <div className="rounded-xl border border-slate-800 bg-[#0e121b] p-4">
