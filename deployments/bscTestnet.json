@@ -1,7 +1,7 @@
 {
   "network": "bscTestnet",
   "chainId": 97,
-  "version": "6.0.0",
+  "version": "7.0.0",
   "deployedAt": "2026-12-26T10:04:31.782Z",
   "deployer": "0xC98302d93a5F851bC31aFC75877432774B9938fF",
   "rpcUrl": "https://bsc-testnet-rpc.publicnode.com",
@@ -14,7 +14,9 @@
     "zeroLineVault": "0xce6Bf878DF7eDE616F84797897F5B71655C3378D",
     "chainlinkBnbUsd": "0x2514895c72f50D8bd4B4F9b1110F0D6bD2c97526",
     "zcashNu5LightClient": "0xf3c5DFfed43Ed7a5cd4d492975B6916a553739bB",
-    "zcashZip244Verifier": "0xb18f47AD63A4C24e10d5dBFce52A79B287df81B4"
+    "zcashZip244Verifier": "0xb18f47AD63A4C24e10d5dBFce52A79B287df81B4",
+    "zcashShieldedLightClient": "0xc58F8B63e2112Ba22B97bcccb612BD3A486B827A",
+    "zcashZip244VerifierV7": "0x73cB0c33e3cd5A7E633d7C0B4bDBE5E5bd3a710D"
   },
   "tranchesWei": [
     "2000000000000000",
@@ -82,5 +84,25 @@
     "realNu5TxCount": 6,
     "zip244VerifyTxHash": "0xb24f760035da21161f43697d81e12f439025511bf25071cecbb1c1bbec58ae16",
     "zip244GasUsed": "197236"
+  },
+  "zcashShieldedNu5Proof": {
+    "lightClientAddress": "0xc58F8B63e2112Ba22B97bcccb612BD3A486B827A",
+    "lightClientDeployTxHash": "0xa31390b214fa41f5dddacf92e8fc665e84e0bc5abc1494e3ffc2ec3300792dd0",
+    "zip244VerifierV7Address": "0x73cB0c33e3cd5A7E633d7C0B4bDBE5E5bd3a710D",
+    "zip244V7DeployTxHash": "0x7b4fd5051cf3b632f2605fa5d6be41aa8c5a0c483a005df493d219a823fdf76d",
+    "genesisHeight": 3678251,
+    "verifiedHeight": 3678252,
+    "verifiedBlockHashBE": "000000000005e2fddd69e88ecd3023b04b7d0cb8926c138e3bd738fa0cfae005",
+    "equihashVerifyTxHash": "0x0b6db80fa1c602f52307fb10fb58dd3b2c0ee1baa4d41eea82dd58c6e02d0f53",
+    "equihashGasUsed": "1358170",
+    "realShieldedTxidBE": "f5063276c6500c3eb89800819f54a71f9aae0ff009823d1aeb224d217ce5319f",
+    "realShieldedTxidLE": "0x9f31e57c214d22eb1a3d8209f00fae9a1fa7549f810098b83e0c50c6763206f5",
+    "transparentInputs": 0,
+    "transparentOutputs": 0,
+    "saplingSpends": 1,
+    "saplingOutputs": 2,
+    "extractedSaplingNullifier": "0x61971992d78cf30b77c0bc2745fc92ffa5560aebbe3234c2a64fea62f22adebf",
+    "zip244ShieldedVerifyTxHash": "0x0777df122c74fe99a1665aef5d1bbd42ce5f16c0f68b06010d9e3ab140b940e6",
+    "zip244ShieldedGasUsed": "456388"
   }
 }
