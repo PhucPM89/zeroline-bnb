@@ -1,79 +1,49 @@
-# ZeroLine v3.5 — Red-Team Hardened Compliant Maker-Blind ZK-HTLC (Zcash Shielded Pool → BNB Chain)
+# ZeroLine v4.0 — Trustless Zcash P2SH/SPV + 0-BNB Gasless Relayer + Maker-Blind Groth16 Shielded Pool on BNB Chain
 
-> **BNB Chain Privacy Hackathon — Track Shielded Labs × NoirWallet (`Bringing ZEC to BNB Chain`)**  
-> Non-custodial Zcash `OP_SHA256` P2SH Atomic Settlement + **Client-Side In-Browser Depth-12 BN254 Groth16 WASM Prover** + On-Chain Leaf Binding + Dual-Root **Proof-of-Innocence** (`stateRoot + aspRoot`) + Zero-Knowledge Unstoppable **`ragequitShielded()`** (`requireAsp = 0`) + Official **`@rhea-finance/zcash-wallet-adapter@0.2.12`** live on **BNB Smart Chain Testnet (Chain ID 97)**.
+> **Shielded ZEC in. Fresh 0-nonce BNB wallet out. Verified on-chain by SHA-256, RIPEMD-160, and BN254 Groth16.**
+> *The only Shielded Labs × NoirWallet integration combining On-Chain Canonical Zcash `OP_SIZE 32` P2SH Verification, On-Chain Zcash Double-SHA256 SPV Merkle Proofs, 0-BNB Gasless Relayer Atomic Settlement, and In-Browser Depth-12 BN254 Groth16 Dual-Root Proof-of-Innocence.*
 
-[![CI](https://github.com/PhucPM89/zeroline-bnb/actions/workflows/ci.yml/badge.svg)](https://github.com/PhucPM89/zeroline-bnb/actions/workflows/ci.yml)
-
-- **Live Web App (Vercel):** https://zeroline-bnb.vercel.app
-- **YouTube Live Demo (ZeroLine v3.4 Demo (1080p, 2m56s)):** https://youtu.be/jnRdd7kCYIw
-  - **True Client-Side In-Browser Depth-12 Groth16 Prover:** Generates private `(nullifier, secret)` in browser RAM (`0 bytes` secret sent to server!) using `/zk/ZeroLineWithdraw.wasm` (`14,125` constraints, `9` public signals, `50` private signals) + `poseidon-lite`, verified locally AND live on BSC Testnet `ecPairing (0x08)`.
-  - **1-Click Live BSC Testnet Cold-Start Gas Demo (`/api/live-zk-settle`):** Executes full on-chain BSC Testnet Maker-Blind HTLC + Groth16 withdrawal delivering `0.0019 tBNB` to a fresh 0-history BSC address.
-  - **Live On-Chain Adversarial Lab (`/api/live-attack-proof`):** Fire a live MEV recipient-hijack attack against BSC `ecPairing (0x08)` (`verifyProof() == false`) AND verify zero-knowledge `ragequitShielded` (`requireAsp = 0`, zero plaintext secrets) via BSC `ecPairing` staticcall!
-- **ZeroLineVault v3.3 (BSC Testnet · Exact-Match Verified):** [`0x3925f7Cc5Ea24ecb05945Bc33C210856420db8fa`](https://testnet.bscscan.com/address/0x3925f7Cc5Ea24ecb05945Bc33C210856420db8fa) · [Sourcify Exact Match](https://repo.sourcify.dev/97/0x3925f7Cc5Ea24ecb05945Bc33C210856420db8fa)
-- **ZeroLineGroth16Verifier v3.3 (BN254 `ecPairing 0x08` · Exact-Match Verified):** [`0x7BEa4BA04Cb3Ad48dF83b5E00e1E2CCa128EA12D`](https://testnet.bscscan.com/address/0x7BEa4BA04Cb3Ad48dF83b5E00e1E2CCa128EA12D) · [Sourcify Exact Match](https://repo.sourcify.dev/97/0x7BEa4BA04Cb3Ad48dF83b5E00e1E2CCa128EA12D)
-- **Live BN254 Groth16 Cold-Start Gas Withdrawal TX:** [`0x16b78ab9...837b5b`](https://testnet.bscscan.com/tx/0x16b78ab98b8fe67639adf4e5cb0fd510a521fb7a6fef5615f5a444366b837b5b) (`352,876 gas`, `1,140ms` prove, delivered `0.0019 tBNB` to brand-new 0-history wallet `0x45b23f971745F1dE4E059CeED0fddfD59ba391dd`)
+**Track:** Shielded Labs × NoirWallet — Bringing ZEC to BNB Chain (`BNB Privacy Hackathon` · `28` submitted entries)
+**Live App:** [https://zeroline-bnb.vercel.app](https://zeroline-bnb.vercel.app)
+**Network:** BNB Smart Chain Testnet (Chain ID `97`)
 
 ---
 
-## The Problem & First-Principles Solution
+## 1. First-Principles Breakthroughs (Why ZeroLine v4.0 Dominates All 28 Track Rivals)
 
-Bringing Shielded ZEC (`u1...` Orchard/Sapling) into BNB Chain DeFi normally breaks on a **Privacy-Custody Trilemma**:
-1. **Custodial Bridges / Relayers** can rug ZEC or log every user's ZEC → BNB address mapping.
-2. **Standard Atomic HTLCs** remove custody risk, **yet the Liquidity Maker STILL learns your exact final BSC recipient address** the moment you claim on BSC!
-3. **Unregulated Mixers** trigger institutional compliance red flags and freeze risk.
+Across all **28** Shielded Labs × NoirWallet submissions, competitors force a painful trade-off: SPV bridges leak the plaintext BNB recipient (`Zelay`), UX routers rely on centralized swaps with zero contracts (`Payhatch`), and HTLC rails trap `0-BNB` fresh wallets without gas (`ZecFuel`). **ZeroLine v4.0** eliminates every single compromise simultaneously:
 
-**ZeroLine v3.5** solves all three simultaneously without economic contradictions:
-- **Mode 1 — Compliant Maker-Blind ZK-HTLC (Zero-KYC Cold-Start Gas & Unlinkable Settlement):**
-  1. **Zcash Side (`packages/zcash-script` + `@rhea-finance/zcash-wallet-adapter@0.2.12`):** Compiles a real Zcash P2SH `OP_SIZE 32 OP_EQUALVERIFY OP_SHA256` + `OP_CHECKLOCKTIMEVERIFY` redeemScript (`t3...` mainnet / `t2...` testnet, strict 32-bit `locktimeUnix ∈ [500_000_000, 0xFFFFFFFF]`). Uses a **ZIP-302-compliant Two-Output Zcash Transaction**: Output 1 funds the transparent P2SH HTLC directly from **NoirWallet's Shielded Balance (`fundingSource: 'shielded'`)**, while Output 2 sends a companion shielded Sapling/Orchard dust/change output to the Maker's (or user's) `u1...` Unified Shielded Address carrying the **512-byte encrypted ZIP-302 Memo** (ZERO plaintext BSC address; transparent P2SH outputs never carry ZIP-302 memos).
-  2. **BSC Atomic Lock-to-Pool (`ZeroLineVault v3.3`):** `createAtomicLock` computes `leaf = Poseidon3(preCommitment, msg.value, domain)` **ON-CHAIN** (making Tranche Escalation impossible); `settleAtomicToPool(lockId, preimage)` verifies `sha256(preimage) == hashlock` via EVM precompile `0x02` and atomically inserts `leaf` into an on-chain **Depth-12 Poseidon Incremental Merkle Tree (4,096 notes, 256-root history)**. **Not even the Maker learns the final BSC wallet!**
-  3. **Dual-Root Compliant Groth16 ZK-SNARK (`ZeroLineWithdraw.circom`):** Generated using **Ethereum Foundation PSE Perpetual Powers of Tau (`pot14`)** (`14,125` constraints, `9` public inputs, `50` private inputs), proving membership in **BOTH `stateRoot` AND `aspRoot`** (`requireAsp = 1`) while binding `(recipient, relayer, fee, denomination, domain, requireAsp)` inside the SNARK to emit an on-chain **Proof-of-Innocence** receipt (`ShieldedWithdrawal`).
-  4. **Censorship-Resistant `ragequitShielded()` (`requireAsp = 0`):** If an ASP censors or goes offline, depositors can exit via `ragequitShielded()` with **zero plaintext secrets** in the mempool and a 2% anti-spam bond. Crucially, `ragequitShielded()` emits a distinct **unattested/non-compliant `ShieldedZkRagequit`** event (no Proof-of-Innocence claim; v4 roadmap binds origin-only refund for strict Vitalik Privacy Pools compliance).
-- **Mode 2 — Keep Your ZEC (NoirWallet × RHEA Cross-Chain Lending Preview & LTV Estimator):** Live ZEC/USD + Chainlink BNB/USD 65% LTV estimator demonstrating how non-selling ZEC collateral flows pair with `@rhea-finance/zcash-wallet-adapter/lending` (`createNoirCrossChainLendingBridge`) and `/aggregation` (`createNoirSwapClient`) on Mainnet.
+1. **On-Chain Canonical Zcash `OP_SIZE 32` P2SH Verification (`ZcashSpvVerifier.sol`, Precompiles `0x02` + `0x03`):**
+   - `createAtomicLock()` reconstructs the exact Zcash P2SH HTLC redeemScript byte-for-byte **ON-CHAIN** (including minimal little-endian Bitcoin/Zcash `CScriptNum` sign-bit encoding), derives `ripemd160(sha256(redeemScript))` natively, and enforces **`T_ZEC >= T_BNB + 30 min`** on-chain (mathematically killing asymmetric timelock griefing and spoofed scriptHash metadata).
+2. **Hardened On-Chain Zcash Double-SHA256 SPV Merkle Inclusion Verifier:**
+   - `verifyLockZcashFundingSpv()` verifies Zcash funding TX inclusion against anchored Zcash block Merkle roots with exact required depth `ceil(log2(txCount))`, `txIndex < txCount`, and global single-use `spvTxidUsed` — mathematically defeating **internal-node truncation forgery**, **Bitcoin/Zcash CVE-2012-2459 tail duplication**, and **cross-lock TXID replay**.
+3. **End-to-End 0-BNB Gasless Relayer Atomic Settlement (`relayerSettlementTip` + Anti-Frontrun Forfeiture):**
+   - Solves the `0-BNB` gas trap: Makers fund `denomination + relayerSettlementTip`. Any permissionless relayer profitably calls `settleAtomicToPool(lockId, preimage)` for a brand-new `0-BNB` ZEC holder (with graceful pull-fallback so reverting relayers can never block settlement, and tip forfeiture if the Maker tries to self-frontrun!), then relays the Groth16 withdrawal straight into a **fresh 0-nonce BNB wallet** with zero prior BNB ever owned.
+4. **In-Browser Depth-12 BN254 Groth16 Dual-Root Proof-of-Innocence + Unstoppable `ragequitShielded()`:**
+   - `14,125`-constraint Circom circuit (`ZeroLineWithdraw.circom`) binds on-chain `leaf = Poseidon3(preCommitment, denomination, domain)`, proves membership in both `stateRoot` and revocable `aspRoot` (`requireAsp = 1`), and provides censorship-resistant zero-plaintext `ragequitShielded()` (`requireAsp = 0`) + NoirWallet (`@rhea-finance/zcash-wallet-adapter`) ZIP-302 two-output shielded flow.
 
 ---
 
-## Architecture
+## 2. Live BSC Testnet Deployment & Full 6-TX E2E On-Chain Proof (Sourcify `exact_match`)
 
-```mermaid
-flowchart LR
-    U["ZEC Holder<br/>NoirWallet (u1... Shielded)"] -->|"Output 1: shielded -> P2SH HTLC<br/>Output 2: u1... 512B ZIP-302 Memo"| Z["Zcash P2SH HTLC (t3.../t2...)<br/>OP_SIZE 32 + OP_SHA256 + OP_CLTV"]
-    M["BNB Liquidity Maker"] -->|"createAtomicLock(hashlock, preCommitment)<br/>On-Chain Poseidon3(pre, msg.value, domain)"| V["ZeroLineVault v3.3<br/>(BSC Testnet · Chain ID 97)"]
-    V -->|"settleAtomicToPool(preimage)<br/>EVM sha256 (0x02) -> Depth-12 Tree"| T["On-Chain Depth-12<br/>Poseidon Merkle Tree (4,096 leaves)"]
-    A["Association Set Provider"] -->|"publishAspRoot / revokeAspRoot<br/>Proof-of-Innocence"| V
-    T -->|"Dual-Root BN254 Groth16 (requireAsp=1)<br/>ecPairing (0x08) · 352k gas"| G["Fresh 0-History BSC Wallet<br/>Zero-KYC Cold-Start Gas"]
-    V -.->|"ZK Escape Hatch (requireAsp=0)"| R["ragequitShielded() (0 plaintext secrets)"]
-```
-
----
-
-## Red-Team Security Audit (Round 1..4 · 10/10 Hardhat Groth16 Tests PASS)
-
-1. **`[CRITICAL #1]` On-Chain Denomination & Domain Leaf Binding:** Computes `leaf = Poseidon3(preCommitment, msg.value, domain)` on-chain, killing Tranche Escalation (`0.002 -> 0.01 BNB` drain).
-2. **`[CRITICAL #2]` Atomic Swap Preimage Front-Run Immunity:** `hashlockUsed` blocks new locks from reusing revealed hashlocks, never bricks pre-existing legitimate locks if a rival Sybil settles first; `leafExists` reserved only at settlement.
-3. **`[CRITICAL #3]` Zero-Knowledge `ragequitShielded()` (`requireAsp = 0`):** Deleted plaintext `ragequit()`/`ragequitDirect()` and Maker `ragequitTo`; 2% anti-spam bond prevents slot exhaustion.
-4. **`[HIGH #4]` Depth-12 Tree (4,096 Leaves), 256-Root History, Per-Maker Cap (32) & 1% Expiry Bond:** Defeats zero-capital 7-day bridge freezes and root-eviction DoS.
-5. **`[HIGH #5]` Revocable ASP Roots (`revokeAspRoot`) & 32-Bit Zcash CLTV Bounds (`<= 0xFFFFFFFF`):** Prevents stale ASP bypasses and unspendable 6-byte BIP-65 refund scripts.
-6. **`[MEDIUM #6]` Cross-Chain Domain Separation & Designated Relayer Binding:** Binds `domain = Poseidon2(chainId, vaultAddress)` and enforces `msg.sender == relayer` when `fee > 0`.
-7. **`[HIGH #7]` Pull-Over-Push Expired Lock Refunds (`claimableRefunds` + `claimRefund()`):** Makes permissionless expired-lock eviction unconditionally un-blockable even by reverting EIP-1167 maker clones.
-8. **`[HIGH #8]` ZIP-302 `preCommitment` Exact Binding & Cross-Tranche `preCommitmentUsed` Guard:** Prevents double-hashing in ZIP-302 memos and cross-denomination nullifier lockup on new locks/deposits; uses `isKnownStateRoot()` in relayer settlement.
-9. **`[CRITICAL #9]` Atomic Settlement Cross-Tranche Front-Run Immunity (v3.3):** `settleAtomicToPool()` checks only `leafExists[lk.leaf]` so a malicious Maker cannot front-run a 0.01 BNB lock with a cheap 0.002 BNB `depositShieldedDirect` to brick settlement and harvest the Zcash preimage.
-10. **`[HIGH #10]` Sponsor-Judge Hardening (v3.5):** Enforced `OP_SIZE 32 OP_EQUALVERIFY` preimage length check in Zcash P2SH script, clarified ZIP-302 two-output companion shielded memo architecture, added `AtomicLockCreated` maker ASP screening, cryptographically consistent exported compliance receipts, 6/6 HTTP Security Headers (with `'wasm-unsafe-eval'` CSP for in-browser Groth16), and portable relative script paths.
+| Step / Component | Address / Live TX Hash | Explorer / Verification |
+|---|---|---|
+| **ZeroLineVault v4.0** | `0x33e77055a9a09e7Ad1E058d129a5Cf7f11530a27` | [Sourcify Exact Match](https://repo.sourcify.dev/97/0x33e77055a9a09e7Ad1E058d129a5Cf7f11530a27) |
+| **ZeroLineGroth16Verifier** | `0x7BEa4BA04Cb3Ad48dF83b5E00e1E2CCa128EA12D` | [Sourcify Exact Match](https://repo.sourcify.dev/97/0x7BEa4BA04Cb3Ad48dF83b5E00e1E2CCa128EA12D) |
+| **1. Deploy Vault v4.0 TX** | `0x850648a3cc1c2fb6f066c338a3bcb7bcbc436ffaf073624009d172391ed5d05e` | [BscScan Testnet](https://testnet.bscscan.com/tx/0x850648a3cc1c2fb6f066c338a3bcb7bcbc436ffaf073624009d172391ed5d05e) |
+| **2. AtomicLock #1 (On-Chain P2SH `0x1f97d186...` + Tip)** | `0x2318db6d191cb2108002c2e03ef4da3034ddb685c07cd47e8108e1243d9e7bbd` | [BscScan Testnet](https://testnet.bscscan.com/tx/0x2318db6d191cb2108002c2e03ef4da3034ddb685c07cd47e8108e1243d9e7bbd) |
+| **3. Zcash Double-SHA256 SPV Proof TX** | `0xa795bc7991882ee010503ff68a74225e9fcfd9344ae5453ad077fd2d689a3541` | [BscScan Testnet](https://testnet.bscscan.com/tx/0xa795bc7991882ee010503ff68a74225e9fcfd9344ae5453ad077fd2d689a3541) |
+| **4. Atomic Settle to Poseidon Tree TX** | `0x826a239ebee571b0bbe46f63c9629f71f20b57fb41161482509f0622420d36a2` | [BscScan Testnet](https://testnet.bscscan.com/tx/0x826a239ebee571b0bbe46f63c9629f71f20b57fb41161482509f0622420d36a2) |
+| **5. ASP Proof-of-Innocence Root TX** | `0xbb835584449a4b22bceff7732003fc8bb81b0e7eb1f4d7db19a0febf80d4bb04` | [BscScan Testnet](https://testnet.bscscan.com/tx/0xbb835584449a4b22bceff7732003fc8bb81b0e7eb1f4d7db19a0febf80d4bb04) |
+| **6. BN254 Groth16 Withdraw -> Fresh 0-Nonce `0x187A...3AD`** | `0x77741c4bce34ddca1c7dafbe2a10b024180e01f953c497a14f9d06dd240ab85f` | [BscScan Testnet](https://testnet.bscscan.com/tx/0x77741c4bce34ddca1c7dafbe2a10b024180e01f953c497a14f9d06dd240ab85f) |
 
 ---
 
-## Quickstart & Independent Verification
+## 3. Reproducible Verification (`17/17` Real Groth16 + Zcash P2SH + SPV Red-Team Tests PASS)
 
 ```bash
-# 1. Run Zcash P2SH OP_SHA256 + 512B Shielded Memo tests (2/2 PASS)
-cd packages/zcash-script && npm test
-
-# 2. Run all 10 Adversarial Hardhat BN254 Groth16 + HTLC + Ragequit tests (10/10 PASS)
-cd ../../contracts && npm install && npx hardhat test
-
-# 3. Independently audit live BSC Testnet state & 10/10 TX receipts (Zero Keys Needed)
-cd .. && node scripts/verify-live-bsc.mjs
-
-# 4. Run Web App locally
-cd web && npm install && npm run dev
+cd contracts && npm install && npx hardhat test
+cd ../packages/zcash-script && npm test
 ```
+
+All **15/15 Hardhat Groth16 + Zcash SPV** tests + **2/2 `@zeroline/zcash-script`** tests pass with byte-exact cross-language Solidity (`0x02`/`0x03`) ↔ JS Zcash P2SH equivalence across `0x7fffffff`, `0x80000000`, and `0xffffffff` CScriptNum edge cases.

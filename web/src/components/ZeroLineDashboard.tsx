@@ -163,7 +163,7 @@ const AUDIT_FIXES = [
   {
     id: "#9",
     severity: "CRITICAL",
-    title: "Atomic Settlement Cross-Tranche Front-Run Immunity (v3.3)",
+    title: "Atomic Settlement Cross-Tranche Front-Run Immunity (v4.0)",
     detail:
       "settleAtomicToPool() checks only leafExists[lk.leaf] (bound to denomination) so a malicious Maker cannot front-run a 0.01 BNB lock with a 0.002 BNB depositShieldedDirect(preCommitment) to brick settlement and harvest the Zcash preimage.",
     test: "Test #10 PASS — 0.002 BNB front-run deposit cannot brick 0.01 BNB atomic settlement",
@@ -171,7 +171,7 @@ const AUDIT_FIXES = [
   {
     id: "#10",
     severity: "HIGH",
-    title: "ASP Compliance Screening, Backwards Log Sync & Strict Input Bounds (v3.4)",
+    title: "ASP Compliance Screening, Backwards Log Sync & Strict Input Bounds (v4.0)",
     detail:
       "live-zk-settle filters leaves against explicit ASP denylists (never blindly re-whitelisting revoked deposits), scans eth_getLogs backwards on a single RPC with provider.destroy(), rejects malformed/all-zero hashlocks & PKHs with HTTP 400 in zcash-script, and bounds uint256/BN254 inputs in verify-proof.",
     test: "10/10 Hardhat Groth16 + 2/2 Zcash Script CI + Production API Hardening Verified",
@@ -330,7 +330,7 @@ export default function ZeroLineDashboard() {
   const handleExportComplianceReceipt = () => {
     const useLive = Boolean(zkRes?.ok && zkRes.hashlock && zkRes.steps && zkRes.steps.length >= 4);
     const receipt = {
-      schema: "zeroline.compliance-receipt.v3.5",
+      schema: "zeroline.compliance-receipt.v4.0",
       generatedAt: new Date().toISOString(),
       network: "BNB Smart Chain Testnet (Chain ID 97)",
       zeroLineVault: ZEROLINE_CONFIG.contracts.zeroLineVault,
@@ -381,7 +381,7 @@ export default function ZeroLineDashboard() {
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-bold tracking-tight text-white">ZeroLine</h1>
                 <span className="rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                  v3.4 ZK-HTLC
+                  v4.0 ZK-HTLC
                 </span>
                 <span className="rounded-full border border-emerald-400/35 bg-emerald-400/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
                   ZEC → BSC Testnet · 97
@@ -670,9 +670,9 @@ export default function ZeroLineDashboard() {
                 <div className="mt-4 space-y-2 text-xs">
                   {[
                     { label: "1. ZeroLineGroth16Verifier (Exact-Match)", tx: ZEROLINE_CONFIG.verifiedE2E.txs.deployVerifier },
-                    { label: "2. ZeroLineVault v3.3 (Exact-Match)", tx: ZEROLINE_CONFIG.verifiedE2E.txs.deployVault },
-                    { label: "3. Seed Clean Anonymity Set (Decoys #1–#2)", tx: ZEROLINE_CONFIG.verifiedE2E.txs.seedDecoy1 },
-                    { label: "4. Maker-Blind Atomic Lock (OP_SHA256)", tx: ZEROLINE_CONFIG.verifiedE2E.txs.createAtomicLock },
+                    { label: "2. ZeroLineVault v4.0 (Exact-Match)", tx: ZEROLINE_CONFIG.verifiedE2E.txs.deployVault },
+                    { label: "3. Zcash Double-SHA256 SPV Proof (0x02)", tx: ZEROLINE_CONFIG.verifiedE2E.txs.zcashSpvVerify },
+                    { label: "4. Atomic Lock (On-Chain OP_SIZE 32 P2SH + Tip)", tx: ZEROLINE_CONFIG.verifiedE2E.txs.createAtomicLock },
                     { label: "5. Preimage -> Poseidon Merkle Tree", tx: ZEROLINE_CONFIG.verifiedE2E.txs.settleAtomicToPool },
                     { label: "6. ASP Proof-of-Innocence Root Publish", tx: ZEROLINE_CONFIG.verifiedE2E.txs.publishAspRoot },
                     { label: "7. BN254 Groth16 Cold-Start Gas Withdraw", tx: ZEROLINE_CONFIG.verifiedE2E.txs.withdrawShielded },
@@ -970,7 +970,7 @@ export default function ZeroLineDashboard() {
                       <th className="py-2 pr-3">Security Property</th>
                       <th className="py-2 pr-3">Custodial Bridge</th>
                       <th className="py-2 pr-3">Plain HTLC</th>
-                      <th className="py-2 text-emerald-300">ZeroLine v3.4</th>
+                      <th className="py-2 text-emerald-300">ZeroLine v4.0</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/70 text-slate-300">

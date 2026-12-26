@@ -58,7 +58,7 @@ export default function NoirWalletPanel({
         const nonce = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
         const issuedAt = new Date().toISOString();
         const authMsg = [
-          "ZeroLine v3.5 — Authorize Shielded ZEC -> BNB Settlement",
+          "ZeroLine v4.0 — Authorize Shielded ZEC -> BNB Settlement",
           `Domain: ${typeof window !== "undefined" ? window.location.host : "zeroline-bnb.vercel.app"}`,
           `Nonce: ${nonce}`,
           `IssuedAt: ${issuedAt}`,

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const TREE_LEVELS = ZEROLINE_CONFIG.treeLevels;
-const DEPLOY_BLOCK = 149064800; // Updated on v3.3 deploy (block 149064856)
+const DEPLOY_BLOCK = 150702000; // Updated on v4.0 deploy (ZeroLineVault v4.0)
 
 let lastRunMs = 0;
 let inFlightSettle = false;
@@ -274,15 +274,17 @@ export async function POST(req: NextRequest) {
     const zecTimelock = nowSec + 7200;
     const bnbTimelock = nowSec + 3600;
 
+    const makerPkh = "0x" + toHex(sha256Bytes(Buffer.from("zeroline-live-maker"))).slice(0, 40);
+    const refundPkh = "0x" + toHex(sha256Bytes(Buffer.from("zeroline-live-refund-" + nowSec))).slice(0, 40);
     const zcashHtlc = buildZcashHtlcP2sh({
       hashlockHex: hashlock,
-      makerPubKeyHashHex: "0x" + toHex(sha256Bytes(Buffer.from("zeroline-live-maker"))).slice(0, 40),
-      refundPubKeyHashHex: "0x" + toHex(sha256Bytes(Buffer.from("zeroline-live-refund-" + nowSec))).slice(0, 40),
+      makerPubKeyHashHex: makerPkh,
+      refundPubKeyHashHex: refundPkh,
       locktimeUnix: zecTimelock,
       network: "mainnet",
     });
 
-    const domain = BigInt(ZEROLINE_CONFIG.domain);
+    const domain = BigInt(await vault.domain());
     const nullifier = BigInt("0x" + toHex(ethers.randomBytes(31)));
     const secret = BigInt("0x" + toHex(ethers.randomBytes(31)));
     const preCommitment = hash2(nullifier, secret);
@@ -297,13 +299,20 @@ export async function POST(req: NextRequest) {
       bnbTimelockUnix: bnbTimelock,
     });
 
-    const scriptHashBytes32 = ethers.zeroPadValue(zcashHtlc.scriptHashHex, 32);
     const iface = new ethers.Interface(VAULT_ABI);
+    const relayerSettlementTip = ethers.parseEther("0.0002");
 
-    // 1. Maker creates Maker-Blind Atomic Lock v3.0 (On-chain leaf binding, ZERO Maker ragequitTo!)
-    const txLock = await vault.createAtomicLock(hashlock, preCommitment, 3600, scriptHashBytes32, {
-      value: tranche,
-    });
+    // 1. Maker creates v4.0 Atomic Lock (ON-CHAIN canonical OP_SIZE 32 P2SH + asymmetric timelock + 0-BNB relayer tip!)
+    const txLock = await vault.createAtomicLock(
+      hashlock,
+      preCommitment,
+      3600,
+      makerPkh,
+      refundPkh,
+      zecTimelock,
+      relayerSettlementTip,
+      { value: tranche + relayerSettlementTip }
+    );
     const rcptLock = await txLock.wait();
     let lockId = 0;
     for (const log of rcptLock?.logs ?? []) {
